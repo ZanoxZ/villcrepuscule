@@ -1,0 +1,35 @@
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { width: 100%; height: 100%; overflow: hidden; background: #171230; font-family: "Trebuchet MS", sans-serif; color: #fff; }
+#game { display: block; width: 100vw; height: 100vh; }
+#vignette { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, transparent 55%, rgba(8, 4, 24, .55) 100%); }
+#hud { position: fixed; inset: 0; pointer-events: none; text-shadow: 0 2px 4px #000; }
+#minimap { position: absolute; left: 20px; bottom: 20px; border-radius: 50%; border: 3px solid rgba(255,255,255,.75); background: #1c1a2b; box-shadow: 0 4px 16px rgba(0,0,0,.6); }
+#speed { position: absolute; right: 28px; bottom: 24px; text-align: right; }
+#speed b { font-size: 52px; font-style: italic; }
+#speed span { margin-left: 6px; opacity: .7; }
+#prompt { position: absolute; left: 50%; bottom: 14%; transform: translateX(-50%); padding: 9px 18px; background: rgba(15, 10, 30, .75); border: 1px solid #ffb45e; border-radius: 6px; }
+#street { position: absolute; right: 24px; top: 20px; font-size: 18px; font-style: italic; opacity: .85; }
+#fps { position: absolute; left: 14px; top: 12px; font: 12px monospace; opacity: .6; }
+#menu { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; text-align: center; padding: 20px; background: rgba(14, 9, 34, .62); }
+#menu[hidden], #speed[hidden], #prompt[hidden] { display: none; }
+#menu h1 { font-size: clamp(30px, 6vw, 64px); letter-spacing: 4px; color: #ffcf8a; text-shadow: 0 0 24px #ff5a3c; }
+#menu button { margin-top: 12px; padding: 12px 48px; font-size: 20px; border: 0; border-radius: 6px; background: #ff7a45; color: #1a0f2e; font-weight: bold; cursor: pointer; }
+#stars { position: absolute; right: 24px; top: 48px; font-size: 30px; letter-spacing: 3px; color: #ffd257; }
+#stars span { color: rgba(255,255,255,.18); }
+#status { position: absolute; left: 240px; bottom: 26px; width: 210px; }
+#health { height: 12px; border: 2px solid rgba(255,255,255,.75); border-radius: 4px; background: rgba(0,0,0,.45); overflow: hidden; }
+#healthBar { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, #ff4d5e, #ff9a5a); }
+#weapon { margin-top: 7px; font-size: 17px; font-weight: bold; }
+#crosshair { position: absolute; left: 50%; top: 50%; width: 18px; height: 18px; margin: -9px; border: 2px solid rgba(255,255,255,.85); border-radius: 50%; }
+#crosshair::after { content: ""; position: absolute; left: 6px; top: 6px; width: 2px; height: 2px; background: #fff; }
+#crosshair.hit { border-color: #ff4d5e; transform: scale(1.35); }
+#feed { position: absolute; right: 24px; top: 94px; text-align: right; font-size: 14px; line-height: 1.6; }
+#chat { position: absolute; left: 20px; bottom: 240px; max-width: 380px; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+#chat b { color: #ffcf8a; }
+#chatInput { position: fixed; left: 20px; bottom: 234px; width: 340px; padding: 8px 10px; border: 1px solid #ffb45e; border-radius: 5px; background: rgba(15,10,30,.92); color: #fff; font: inherit; }
+#banner { position: absolute; left: 0; right: 0; top: 36%; text-align: center; font-size: clamp(36px, 8vw, 80px); font-weight: bold; letter-spacing: 6px; color: #ff5663; }
+#hurt { position: absolute; inset: 0; box-shadow: inset 0 0 130px 40px rgba(255, 20, 40, .75); opacity: 0; }
+#name { padding: 10px 14px; width: 240px; text-align: center; font: inherit; font-size: 17px; border-radius: 6px; border: 1px solid #ffb45e; background: rgba(15,10,30,.9); color: #fff; }
+#mode { opacity: .7; font-size: 14px; }
+#chatInput[hidden], #crosshair[hidden], #banner[hidden] { display: none; }
+@media (max-width: 700px) { #status { left: 20px; bottom: 236px; } }

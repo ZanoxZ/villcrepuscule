@@ -1,0 +1,20 @@
+{
+  "name": "ville-crepuscule",
+  "version": "0.3.0",
+  "description": "Jeu d'action sandbox 3D en monde ouvert (Three.js) - multijoueur, armes, trafic, police",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "build:standalone": "node tools/build-standalone.js"
+  },
+  "dependencies": {
+    "express": "^5.1.0",
+    "socket.io": "^4.8.1",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0"
+  },
+  "engines": { "node": ">=18" }
+}

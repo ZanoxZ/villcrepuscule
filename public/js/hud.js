@@ -1,0 +1,100 @@
+// Mini-carte, vitesse, sante, armes, etoiles de recherche, chat et messages.
+import { CELL, ROAD_HALF, HALF_MAP } from './config.js';
+
+const NAMES_X = ['Harbor', 'Mercer', 'Laurel', 'Riving', 'Orchard', 'Fulton', 'Bayside'];
+const NAMES_Z = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th'];
+
+export class Hud {
+  constructor(colliders) {
+    const $ = (id) => document.getElementById(id);
+    this.el = Object.fromEntries(['speed', 'speedValue', 'prompt', 'street', 'stars', 'healthBar', 'weapon', 'crosshair', 'feed', 'chat', 'banner', 'hurt'].map((id) => [id, $(id)]));
+    this.ctx = $('minimap').getContext('2d');
+    this.blocks = colliders.boxes.filter((b) => b.height > 8);
+    this.hurtLevel = 0;
+    this.hitTime = 0;
+  }
+
+  // Les textes venant d'autres joueurs passent par textContent (jamais innerHTML).
+  line(container, parts, life = 9000) {
+    const row = document.createElement('div');
+    for (const [tag, text] of parts) {
+      const node = document.createElement(tag);
+      node.textContent = text;
+      row.append(node);
+    }
+    container.append(row);
+    while (container.childElementCount > 6) container.firstElementChild.remove();
+    setTimeout(() => row.remove(), life);
+  }
+
+  chat(name, text) { this.line(this.el.chat, [['b', `${name} : `], ['span', text]], 14000); }
+  feed(text) { this.line(this.el.feed, [['span', text]], 6000); }
+  hurt() { this.hurtLevel = 1; }
+  hitMarker() { this.hitTime = 0.15; }
+  banner(text) { this.el.banner.hidden = !text; this.el.banner.textContent = text ?? ''; }
+
+  update(dt, { position, yaw, cars, players, activeCar, prompt, me, weaponText, aiming, time }) {
+    const g = this.ctx;
+    g.clearRect(0, 0, 200, 200);
+    g.save();
+    g.translate(100, 100);
+    g.rotate(yaw);
+    g.scale(1.7, 1.7);
+    g.translate(-position.x, -position.z);
+    g.fillStyle = '#55526b';
+    g.fillRect(-HALF_MAP - ROAD_HALF, -HALF_MAP - ROAD_HALF, 2 * (HALF_MAP + ROAD_HALF), 2 * (HALF_MAP + ROAD_HALF));
+    g.fillStyle = '#211d33';
+    for (const b of this.blocks) g.fillRect(b.minX, b.minZ, b.maxX - b.minX, b.maxZ - b.minZ);
+    const dot = (x, z, color, r) => {
+      g.fillStyle = color;
+      g.beginPath();
+      g.arc(x, z, r, 0, Math.PI * 2);
+      g.fill();
+    };
+    for (const car of cars) {
+      if (car === activeCar) continue;
+      const police = car.police && car.siren;
+      dot(car.position.x, car.position.z, police ? (Math.floor(time * 4) % 2 ? '#ff3046' : '#3a6bff') : '#8f8ca8', police ? 2.6 : 1.4);
+    }
+    for (const p of players) dot(p.x, p.z, '#ffe45e', 2.6);
+    g.restore();
+
+    g.fillStyle = '#ffb45e';
+    g.beginPath();
+    g.moveTo(100, 90);
+    g.lineTo(107, 108);
+    g.lineTo(100, 104);
+    g.lineTo(93, 108);
+    g.fill();
+
+    const el = this.el;
+    el.speed.hidden = !activeCar;
+    if (activeCar) el.speedValue.textContent = Math.round(Math.abs(activeCar.speed) * 3.6);
+    el.prompt.hidden = !prompt;
+    if (prompt) el.prompt.textContent = prompt;
+    el.healthBar.style.width = `${me?.hp ?? 100}%`;
+    el.weapon.textContent = weaponText;
+    el.crosshair.hidden = !aiming;
+    this.hitTime -= dt;
+    el.crosshair.classList.toggle('hit', this.hitTime > 0);
+    this.hurtLevel = Math.max(0, this.hurtLevel - dt * 2);
+    el.hurt.style.opacity = this.hurtLevel;
+
+    const stars = me?.stars ?? 0;
+    if (stars !== this.shownStars) {
+      this.shownStars = stars;
+      el.stars.textContent = '';
+      for (let i = 0; i < 5; i++) {
+        const star = document.createElement(i < stars ? 'b' : 'span');
+        star.textContent = '★';
+        el.stars.append(star);
+      }
+      el.stars.style.visibility = stars ? 'visible' : 'hidden';
+    }
+
+    const i = Math.round(position.x / CELL);
+    const j = Math.round(position.z / CELL);
+    const alongX = Math.abs(position.x - i * CELL) < Math.abs(position.z - j * CELL);
+    el.street.textContent = alongX ? `${NAMES_X[i + 3] ?? 'Outer'} Street` : `${NAMES_Z[j + 3] ?? 'Outer'} Avenue`;
+  }
+}

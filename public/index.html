@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ville Crépuscule</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <canvas id="game"></canvas>
+  <div id="vignette"></div>
+  <div id="hud">
+    <canvas id="minimap" width="200" height="200"></canvas>
+    <div id="speed" hidden><b id="speedValue">0</b><span>km/h</span></div>
+    <div id="prompt" hidden></div>
+    <div id="street">Riving Street</div>
+    <div id="fps"></div>
+    <div id="stars"></div>
+    <div id="status">
+      <div id="health"><i id="healthBar"></i></div>
+      <div id="weapon">Mains nues</div>
+    </div>
+    <div id="crosshair" hidden></div>
+    <div id="feed"></div>
+    <div id="chat"></div>
+    <div id="banner" hidden></div>
+    <div id="hurt"></div>
+  </div>
+  <input id="chatInput" maxlength="140" placeholder="Message (Entrée pour envoyer)" hidden>
+  <div id="menu">
+    <h1>VILLE CRÉPUSCULE</h1>
+    <p><b>ZQSD / WASD</b> bouger · <b>Souris</b> regarder · <b>Maj</b> courir · <b>Espace</b> sauter / frein à main</p>
+    <p><b>E / F</b> voiture · <b>1</b> pistolet · <b>2</b> fusil · <b>3</b> ranger · <b>clic droit</b> viser · <b>clic gauche</b> tirer</p>
+    <p><b>R</b> recharger / replacer la voiture · <b>T</b> chat · <b>C</b> veste · <b>G</b> qualité</p>
+    <input id="name" maxlength="16" placeholder="Ton pseudo" autocomplete="off">
+    <p id="mode"></p>
+    <button id="play">Jouer</button>
+  </div>
+  <script type="importmap">
+    { "imports": {
+      "three": "/vendor/three/build/three.module.js",
+      "three/addons/": "/vendor/three/examples/jsm/"
+    } }
+  </script>
+  <script src="/socket.io/socket.io.js"></script>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

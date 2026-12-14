@@ -1,0 +1,31 @@
+# Ville Crepuscule - etape 3
+
+## Lancer
+- Solo sans installation : double-cliquez sur `jouer.html`.
+- Multijoueur : `npm install` puis `npm start`. Sur le meme reseau, les amis ouvrent `http://<IP-de-votre-PC>:3000`.
+- Sur Internet : deployez le dossier sur un hebergeur Node (commande `npm start`, le port vient de la variable PORT).
+- Apres une modification du code, `npm run build:standalone` regenere `jouer.html`.
+
+## Commandes
+| Touche (AZERTY / QWERTY) | Action |
+|---|---|
+| Clic | capturer la souris (Echap pour la liberer) |
+| Souris | camera |
+| ZQSD / WASD, ou fleches | marcher / conduire |
+| Maj | courir |
+| Espace | sauter / frein a main (drift) |
+| E ou F | monter / descendre de voiture |
+| 1 / 2 / 3, molette | pistolet / fusil / ranger |
+| Clic droit / clic gauche | viser / tirer |
+| T ou Entree | chat |
+| C | changer la couleur de la veste |
+| R | recharger / remettre la voiture sur la route |
+| G | qualite haute / basse |
+
+## Architecture
+`public/js/shared/sim.js` est la simulation autoritaire (trafic, pietons, police, tirs, sante). Le serveur l'execute en multijoueur, le navigateur en solo.
+Les deplacements de chaque joueur sont calcules par son propre client : suffisant entre amis, pas protege contre la triche.
+
+## Mettre en ligne
+- Lien temporaire depuis votre PC Windows : double-cliquez sur `en-ligne.bat`.
+- Lien permanent : poussez ce dossier sur GitHub, puis sur render.com choisissez New > Blueprint et ce depot (`render.yaml` est pret).
