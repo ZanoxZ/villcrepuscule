@@ -20,6 +20,7 @@
 | T ou Entree | chat |
 | V | accepter une mission, ouvrir la boutique, garage, course |
 | X | abandonner la mission |
+| N / H | radio (3 stations puis eteinte) / klaxon, en voiture |
 | E pres d'un joueur au volant | monter en passager (3 places), on peut tirer |
 | C | changer la couleur de la veste |
 | R | recharger / remettre la voiture sur la route |
@@ -32,3 +33,6 @@ Les deplacements de chaque joueur sont calcules par son propre client : suffisan
 ## Mettre en ligne
 - Lien temporaire depuis votre PC Windows : double-cliquez sur `en-ligne.bat`.
 - Lien permanent : poussez ce dossier sur GitHub, puis sur render.com choisissez New > Blueprint et ce depot (`render.yaml` est pret).
+
+## Sons
+Tous les sons et la musique des radios sont generes par le code (Web Audio) : aucun fichier audio, donc aucun droit d'auteur.

@@ -19,6 +19,7 @@ import { createNet } from './net/net.js';
 import { Replicas } from './net/replicas.js';
 import { WEAPONS } from './shared/map.js';
 import { Effects, Sound } from './effects.js';
+import { GameAudio } from './audio.js';
 import { Hud } from './hud.js';
 import { ActivitiesView } from './activitiesView.js';
 import { MARKERS, SHOP } from './shared/activities.js';
@@ -47,6 +48,8 @@ const lightPool = new LightPool(scene, lightSources);
 const carLights = new CarLights(scene);
 const effects = new Effects(scene);
 const sound = new Sound();
+const audio = new GameAudio(sound);
+const radioLabel = $('radio');
 
 const net = createNet();
 const replicas = new Replicas(scene, colliders);
@@ -158,6 +161,7 @@ function play() {
   input.active = true;
   input.lock();
   sound.start();
+  audio.start();
   if (!joined) {
     joined = true;
     let save = null;
@@ -407,6 +411,12 @@ function step(dt) {
   effects.update(dt, sirens, elapsed);
   sound.update(sirens.length ? Math.max(0, 1 - sirens[0].position.distanceTo(focus) / 90) : 0, elapsed);
 
+  audio.update({ vehicle, driving: !!activeCar, throttle: activeCar && controls.axisForward() !== 0 ? 1 : 0, horn: !!activeCar && controls.down('KeyH') });
+  if (vehicle && controls.hit('KeyN')) hud.feed(audio.nextStation());
+  const station = audio.ready && vehicle && audio.radio.station >= 0 ? `RADIO · ${audio.radio.stationName()}` : '';
+  if (radioLabel.textContent !== station) radioLabel.textContent = station;
+  radioLabel.hidden = !station;
+
   carLights.update(activeCar);
   lightPool.update(dt, focus);
   props.update(replicas.time);
@@ -447,4 +457,4 @@ function frame(timestamp) {
 renderer.setAnimationLoop(frame);
 
 // Acces pour le debogage depuis la console du navigateur.
-window.game = { activities, get ride() { return ride; }, step, draw, input, player, rig, scene, renderer, camera, net, replicas, get activeCar() { return activeCar; }, get me() { return me; } };
+window.game = { audio, activities, get ride() { return ride; }, step, draw, input, player, rig, scene, renderer, camera, net, replicas, get activeCar() { return activeCar; }, get me() { return me; } };
