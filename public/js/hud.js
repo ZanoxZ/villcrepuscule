@@ -1,5 +1,6 @@
 // Mini-carte, vitesse, sante, armes, etoiles de recherche, chat et messages.
 import { CELL, ROAD_HALF, HALF_MAP } from './config.js';
+import { computeRoute } from './route.js';
 
 const NAMES_X = ['Harbor', 'Mercer', 'Laurel', 'Riving', 'Orchard', 'Fulton', 'Bayside'];
 const NAMES_Z = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th'];
@@ -51,6 +52,24 @@ export class Hud {
       g.arc(x, z, r, 0, Math.PI * 2);
       g.fill();
     };
+    // Itineraire vers l'objectif, recalcule quand on bouge ou quand l'objectif change.
+    if (goal) {
+      const moved = !this.routeFrom || Math.hypot(position.x - this.routeFrom.x, position.z - this.routeFrom.z) > 2 || goal.x !== this.routeGoal?.x || goal.z !== this.routeGoal?.z;
+      if (moved) {
+        this.route = computeRoute({ x: position.x, z: position.z }, { x: goal.x, z: goal.z });
+        this.routeFrom = { x: position.x, z: position.z };
+        this.routeGoal = { x: goal.x, z: goal.z };
+      }
+      g.lineJoin = 'round';
+      g.lineCap = 'round';
+      for (const [width, color] of [[5.2, '#140d26'], [3.2, '#ffd23a']]) {
+        g.strokeStyle = color;
+        g.lineWidth = width / 1.7;
+        g.beginPath();
+        this.route.forEach((p, i) => (i ? g.lineTo(p.x, p.z) : g.moveTo(p.x, p.z)));
+        g.stroke();
+      }
+    } else this.route = this.routeFrom = this.routeGoal = null;
     for (const car of cars) {
       if (car === activeCar) continue;
       const police = car.police && car.siren;
