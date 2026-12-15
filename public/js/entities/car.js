@@ -79,7 +79,8 @@ export class Car {
     this.root = new THREE.Group();
     this.chassis = new THREE.Group();
     this.root.add(this.chassis);
-    const paint = new THREE.MeshStandardMaterial({ color, roughness: 0.24, metalness: 0.6 });
+    this.color = color;
+    const paint = (this.paint = new THREE.MeshStandardMaterial({ color, roughness: 0.24, metalness: 0.6 }));
     this.headMaterial = new THREE.MeshStandardMaterial({ color: 0x8a8a96, emissive: 0xfff1cc, emissiveIntensity: 0.15 });
     this.tailMaterial = new THREE.MeshStandardMaterial({ color: 0x55080c, emissive: 0xff1a24, emissiveIntensity: 0.7 });
     for (const [geometry, material] of [[a.body, paint], [a.glass, a.glassMaterial], [a.trim, a.trimMaterial], [a.head, this.headMaterial], [a.tail, this.tailMaterial]]) {
@@ -145,6 +146,12 @@ export class Car {
     // Materiaux propres a cette voiture (les geometries sont partagees).
     const shared = new Set([sharedAssets().glassMaterial, sharedAssets().trimMaterial, sharedAssets().wheelMaterial]);
     this.root.traverse((o) => { if (o.material) [o.material].flat().forEach((m) => { if (!shared.has(m)) m.dispose(); }); });
+  }
+
+  setColor(color) {
+    if (color === this.color) return;
+    this.color = color;
+    this.paint.color.setHex(color);
   }
 
   // Empreinte au sol : trois cercles le long du chassis.

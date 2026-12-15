@@ -18,6 +18,9 @@
 | 1 / 2 / 3, molette | pistolet / fusil / ranger |
 | Clic droit / clic gauche | viser / tirer |
 | T ou Entree | chat |
+| V | accepter une mission, ouvrir la boutique, garage, course |
+| X | abandonner la mission |
+| E pres d'un joueur au volant | monter en passager (3 places), on peut tirer |
 | C | changer la couleur de la veste |
 | R | recharger / remettre la voiture sur la route |
 | G | qualite haute / basse |

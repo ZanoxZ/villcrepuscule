@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { groundHeight } from '../config.js';
 
-export const JACKETS = [0x23305c, 0x7a2440, 0x1f5a52, 0x2a2a30, 0xa4601c];
+// Les deux dernieres vestes s'achetent a la boutique.
+export const JACKETS = [0x23305c, 0x7a2440, 0x1f5a52, 0x2a2a30, 0xa4601c, 0xd4a017, 0xe6e4ee];
 
 const LOOKS = [
   [0x5a4a78, 0xc98d6b, 0x2b2b38, 0x2a1a14], [0x8a5a34, 0x7a4a34, 0x3b3f55, 0x141014], [0x2f6a62, 0xe0ac8a, 0x25304e, 0x8a5a2a], [0x963d48, 0xb57556, 0x30303a, 0x181216],
@@ -157,7 +158,10 @@ export class Character {
     for (const mesh of this.meshes) mesh.geometry = parts[mesh.userData.part];
   }
 
-  nextJacket() { this.setJacket((this.jacketIndex + 1) % JACKETS.length); }
+  nextJacket(owned = []) {
+    const allowed = [0, 1, 2, 3, 4, ...(owned.includes('gold') ? [5] : []), ...(owned.includes('white') ? [6] : [])];
+    this.setJacket(allowed[(allowed.indexOf(this.jacketIndex) + 1) % allowed.length]);
+  }
 
   equip(weapon) {
     this.weapon = weapon;

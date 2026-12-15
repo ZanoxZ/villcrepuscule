@@ -33,7 +33,7 @@ export class Hud {
   hitMarker() { this.hitTime = 0.15; }
   banner(text) { this.el.banner.hidden = !text; this.el.banner.textContent = text ?? ''; }
 
-  update(dt, { position, yaw, cars, players, activeCar, prompt, me, weaponText, aiming, time }) {
+  update(dt, { position, yaw, cars, players, activeCar, prompt, me, weaponText, aiming, time, markers = [], goal = null }) {
     const g = this.ctx;
     g.clearRect(0, 0, 200, 200);
     g.save();
@@ -58,6 +58,24 @@ export class Hud {
     }
     for (const p of players) dot(p.x, p.z, '#ffe45e', 2.6);
     g.restore();
+
+    // Lieux d'activite et objectif : ramenes au bord de la carte quand ils sont loin.
+    const pin = (x, z, color, letter) => {
+      const dx = x - position.x;
+      const dz = z - position.z;
+      let px = (dx * Math.cos(yaw) - dz * Math.sin(yaw)) * 1.7;
+      let py = (dx * Math.sin(yaw) + dz * Math.cos(yaw)) * 1.7;
+      const d = Math.hypot(px, py);
+      if (d > 88) { px *= 88 / d; py *= 88 / d; }
+      dot(100 + px, 100 + py, color, 8);
+      g.fillStyle = '#140d26';
+      g.font = 'bold 11px sans-serif';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillText(letter, 100 + px, 100 + py + 0.5);
+    };
+    for (const m of markers) pin(m.x, m.z, `#${m.color.toString(16).padStart(6, '0')}`, m.icon);
+    if (goal) pin(goal.x, goal.z, '#ffffff', '★');
 
     g.fillStyle = '#ffb45e';
     g.beginPath();

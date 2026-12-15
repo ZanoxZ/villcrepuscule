@@ -20,6 +20,8 @@ import { Replicas } from './net/replicas.js';
 import { WEAPONS } from './shared/map.js';
 import { Effects, Sound } from './effects.js';
 import { Hud } from './hud.js';
+import { ActivitiesView } from './activitiesView.js';
+import { MARKERS, SHOP } from './shared/activities.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('game');
@@ -52,6 +54,9 @@ const input = new Input(canvas);
 const player = new Character(scene, colliders);
 const rig = new CameraRig(camera, colliders);
 const hud = new Hud(colliders);
+const activities = new ActivitiesView(scene);
+const SAVE_KEY = 'ville-crepuscule-sauvegarde';
+let ride = null;                     // voiture dont je suis passager
 
 let joined = false;
 let activeCar = null;
@@ -88,9 +93,14 @@ net.on('wasted', ({ reason }) => {
   player.dead = true;
   hud.banner(reason === 'arrete' ? 'ARRÊTÉ' : 'K.O.');
 });
-net.on('entered', ({ car: id }) => {
+net.on('entered', ({ car: id, passenger }) => {
   const car = replicas.cars.get(id);
   if (!car) return;
+  if (passenger) {
+    ride = car;
+    player.root.visible = false;
+    return;
+  }
   activeCar = car;
   car.occupied = true;
   car.siren = false;
@@ -109,6 +119,15 @@ net.on('shot', ({ by, from, to, hit }) => {
   effects.shot(from, to, hit);
 });
 net.on('hurt', () => hud.hurt());
+net.on('save', (save) => {
+  // Argent et achats conserves dans le navigateur.
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch { /* stockage indisponible */ }
+});
+net.on('eject', ({ x, z }) => {
+  leaveCar();
+  player.position.set(x, 0.15, z);
+  player.sync();
+});
 net.on('bump', ({ x, z }) => effects.spark(x, 0.8, z, 0xc81e32, 1.2, 0.3));
 net.on('chat', ({ name, text }) => hud.chat(name, text));
 net.on('feed', (text) => hud.feed(text));
@@ -141,7 +160,9 @@ function play() {
   sound.start();
   if (!joined) {
     joined = true;
-    net.join($('name').value.trim() || `Joueur ${Math.floor(Math.random() * 900 + 100)}`);
+    let save = null;
+    try { save = JSON.parse(localStorage.getItem(SAVE_KEY)); } catch { /* premiere partie */ }
+    net.join($('name').value.trim() || `Joueur ${Math.floor(Math.random() * 900 + 100)}`, save);
   }
 }
 $('play').addEventListener('click', play);
@@ -175,7 +196,6 @@ function nearestCar() {
   let best = null;
   let bestDistance = 3.6;
   for (const car of replicas.cars.values()) {
-    if (car.info?.driver) continue;
     const d = Math.hypot(car.position.x - player.position.x, car.position.z - player.position.z);
     if (d < bestDistance) { best = car; bestDistance = d; }
   }
@@ -183,6 +203,10 @@ function nearestCar() {
 }
 
 function leaveCar() {
+  if (ride) {
+    ride = null;
+    player.root.visible = true;
+  }
   if (!activeCar) return;
   activeCar.occupied = false;
   activeCar.braking = false;
@@ -192,12 +216,13 @@ function leaveCar() {
 }
 
 function exitCar() {
-  const car = activeCar;
+  const car = activeCar ?? ride;
   if (Math.abs(car.speed) > 6) return;
   // Sortie cote conducteur (gauche), sinon cote droit, sinon derriere.
   const fx = Math.sin(car.yaw);
   const fz = Math.cos(car.yaw);
   const spots = [[fz * 1.9, -fx * 1.9], [-fz * 1.9, fx * 1.9], [-fx * 3.4, -fz * 3.4]];
+  if (ride) [spots[0], spots[1]] = [spots[1], spots[0]];       // le passager sort a droite
   const free = spots.find(([dx, dz]) => !colliders.resolve(car.position.x + dx, car.position.z + dz, 0.4)) ?? spots[2];
   player.position.set(car.position.x + free[0], car.position.y, car.position.z + free[1]);
   player.yaw = car.yaw;
@@ -255,6 +280,10 @@ function reportRam(mine, velocity, cars) {
 
 // ---------- Armes ----------
 function equip(next) {
+  if (next === 'rifle' && !me?.owned.includes('rifle')) {
+    hud.feed("Fusil d'assaut : à acheter à la boutique (800 $)");
+    next = null;
+  }
   weapon = next;
   reloading = 0;
   player.equip(next);
@@ -267,12 +296,13 @@ function reload() {
 function handleWeapons(dt, controls) {
   cooldown -= dt;
   shooting -= dt;
+  if (activities.shopOpen) return;             // les chiffres servent aux achats
   if (controls.hit('Digit1', 'Numpad1')) equip('pistol');
   if (controls.hit('Digit2', 'Numpad2')) equip('rifle');
   if (controls.hit('Digit3', 'Numpad3')) equip(null);
   if (input.wheel && !activeCar) {
-    const order = [null, 'pistol', 'rifle'];
-    equip(order[(order.indexOf(weapon) + input.wheel + 3) % 3]);
+    const order = me?.owned.includes('rifle') ? [null, 'pistol', 'rifle'] : [null, 'pistol'];
+    equip(order[(order.indexOf(weapon) + input.wheel + order.length) % order.length]);
   }
   if (!weapon || activeCar || player.dead) return;
   if (reloading) {
@@ -326,11 +356,23 @@ function step(dt) {
 
   if (input.active && !input.typing && input.hit('KeyT', 'Enter')) openChat();
   if (controls.hit('KeyE', 'KeyF')) {
-    const car = !activeCar && nearestCar();
-    if (activeCar) exitCar();
+    const car = !activeCar && !ride && nearestCar();
+    if (activeCar || ride) exitCar();
     else if (car) net.send('enter', { car: car.id });
   }
-  if (controls.hit('KeyC')) player.nextJacket();
+  if (controls.hit('KeyC')) player.nextJacket(me?.owned);
+  if (controls.hit('KeyX')) net.send('cancel', {});
+  const here = activities.hint(player.position, me, !!activeCar);
+  if (here.marker !== 'shop' || activeCar) activities.shopOpen = false;
+  if (controls.hit('KeyV')) {
+    if (here.marker === 'shop' && !activeCar) activities.shopOpen = !activities.shopOpen;
+    else { sendState(); net.send('action', {}); }
+  }
+  if (activities.shopOpen) {
+    SHOP.forEach((item, i) => { if (controls.hit(`Digit${i + 1}`, `Numpad${i + 1}`)) net.send('buy', { item: item.id }); });
+    if (me) activities.renderShop(me);
+  }
+  activities.shop.hidden = !activities.shopOpen;
   if (controls.hit('KeyR') && activeCar) resetCar(activeCar);
   if (controls.hit('KeyG')) {
     highQuality = !highQuality;
@@ -342,14 +384,16 @@ function step(dt) {
   }
 
   driveCars(dt, controls);
-  const aiming = !activeCar && !!weapon && !player.dead && (controls === input && input.aim || shooting > 0);
+  const armed = !!weapon && !player.dead && (controls === input && input.aim || shooting > 0);
+  const aiming = !activeCar && !ride && armed;
   player.aimPitch = rig.pitch;
-  if (activeCar) player.position.copy(activeCar.position);
+  const vehicle = activeCar ?? ride;
+  if (vehicle) player.position.copy(vehicle.position);
   else if (player.dead) { player.speed = 0; player.animate(dt); player.sync(); }
   else player.update(dt, controls, rig.yaw, replicas.cars.values(), aiming);
 
-  const focus = activeCar ? activeCar.position : player.position;
-  rig.update(dt, input, focus, activeCar, aiming);
+  const focus = vehicle ? vehicle.position : player.position;
+  rig.update(dt, input, focus, vehicle, aiming);
   replicas.update(dt, { myId: net.id, activeCar, camera });
   handleWeapons(dt, controls);
 
@@ -368,12 +412,15 @@ function step(dt) {
   props.update(replicas.time);
   sky.follow(focus);
 
-  const near = !activeCar && !player.dead && nearestCar();
-  let prompt = near ? 'E — Monter dans la voiture' : activeCar && Math.abs(activeCar.speed) <= 6 ? 'E — Descendre' : '';
+  const near = !vehicle && !player.dead && nearestCar();
+  let prompt = near ? (near.info?.driver ? 'E — Monter en passager' : 'E — Monter dans la voiture') : vehicle && Math.abs(vehicle.speed) <= 6 ? 'E — Descendre' : '';
+  if (here.text && !activities.shopOpen) prompt = here.text;
+  if (ride && !prompt) prompt = 'Passager · tu peux tirer (1 pistolet, clic)';
+  const goal = activities.update(elapsed, { me, race: replicas.latest?.race, myId: net.id, position: focus });
   if (activeCar && activeCar.health <= 0) prompt = 'Moteur hors service — E pour descendre';
   const others = (replicas.latest?.p ?? []).filter((p) => p.id !== net.id);
   const weaponText = !weapon ? 'Mains nues' : `${WEAPONS[weapon].name}  ${reloading ? 'rechargement…' : `${ammo[weapon]} / ${WEAPONS[weapon].clip}`}`;
-  hud.update(dt, { position: focus, yaw: rig.yaw - Math.PI, cars: replicas.cars.values(), players: others, activeCar, prompt: input.active ? prompt : '', me, weaponText, aiming, time: elapsed });
+  hud.update(dt, { position: focus, yaw: rig.yaw - Math.PI, cars: replicas.cars.values(), players: others, activeCar, prompt: input.active ? prompt : '', me, weaponText, aiming: aiming || (!!ride && armed), time: elapsed, markers: MARKERS, goal });
 }
 
 function draw() {
@@ -400,4 +447,4 @@ function frame(timestamp) {
 renderer.setAnimationLoop(frame);
 
 // Acces pour le debogage depuis la console du navigateur.
-window.game = { step, draw, input, player, rig, scene, renderer, camera, net, replicas, get activeCar() { return activeCar; }, get me() { return me; } };
+window.game = { activities, get ride() { return ride; }, step, draw, input, player, rig, scene, renderer, camera, net, replicas, get activeCar() { return activeCar; }, get me() { return me; } };

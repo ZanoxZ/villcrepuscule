@@ -2,6 +2,7 @@
 // Elle tourne sur le serveur en multijoueur, ou dans le navigateur en solo.
 import { CELL, ROAD_HALF, HALF_MAP, BLOCKS } from '../config.js';
 import { Colliders } from '../core/collision.js';
+import { Activities } from './activities.js';
 import { addBuildingColliders, blockCenter, signalState, PARKED, SPAWNS, WEAPONS } from './map.js';
 
 const TRAFFIC_COUNT = 24;
@@ -30,6 +31,7 @@ export class World {
     this.events = [];
     this.colliders = new Colliders();
     addBuildingColliders(this.colliders);
+    this.activities = new Activities(this);
     for (const [x, z, yaw, color] of PARKED) this.addCar('parked', x, z, yaw, color);
     for (let i = 0; i < TRAFFIC_COUNT; i++) this.spawnTraffic();
     for (let i = 0; i < PED_COUNT; i++) this.spawnPed();
@@ -39,16 +41,19 @@ export class World {
   takeEvents() { const e = this.events; this.events = []; return e; }
 
   // ---------- Joueurs ----------
-  addPlayer(id, name) {
+  addPlayer(id, name, save) {
     const p = { id, name: String(name || 'Joueur').slice(0, 16), jacket: 0, kills: 0 };
+    this.activities.restore(p, save);
     this.players.set(id, p);
     this.respawn(p);
+    this.activities.saved(p);
     this.emit('feed', `${p.name} a rejoint la ville`);
   }
 
   removePlayer(id) {
     const p = this.players.get(id);
     if (!p) return;
+    this.activities.endJob(p);
     this.leaveCar(p);
     this.players.delete(id);
     this.emit('feed', `${p.name} est parti`);
@@ -57,14 +62,30 @@ export class World {
   respawn(p) {
     this.leaveCar(p);
     const [x, z, yaw] = pick(SPAWNS);
-    Object.assign(p, { x, y: 0.15, z, yaw, speed: 0, air: false, aim: false, pitch: 0, weapon: null, health: 100, dead: false, respawnAt: 0, heat: 0, stars: 0, unseen: 0, lastShot: -1, lastHurt: -10, bumped: -10, arrest: 0 });
+    Object.assign(p, { x, y: 0.15, z, yaw, speed: 0, air: false, aim: false, pitch: 0, weapon: null, health: 100, armor: 0, job: null, dead: false, respawnAt: 0, heat: 0, stars: 0, unseen: 0, lastShot: -1, lastHurt: -10, bumped: -10, arrest: 0 });
     this.emit('respawn', { x, z, yaw }, p.id);
   }
 
   leaveCar(p) {
     const car = this.cars.get(p.carId);
-    if (car) { car.driver = null; car.speed = 0; car.braking = false; }
+    if (car) {
+      if (car.driver === p.id) { car.driver = null; car.speed = 0; car.braking = false; }
+      car.passengers = car.passengers.filter((id) => id !== p.id);
+    }
     p.carId = null;
+  }
+
+  // Supprime un vehicule en faisant descendre ses occupants.
+  removeCar(car) {
+    for (const id of [car.driver, ...car.passengers]) {
+      const p = this.players.get(id);
+      if (!p) continue;
+      this.leaveCar(p);
+      p.x = car.x + 2;
+      p.z = car.z;
+      this.emit('eject', { x: p.x, z: p.z }, p.id);
+    }
+    this.cars.delete(car.id);
   }
 
   handle(id, type, data = {}) {
@@ -75,6 +96,9 @@ export class World {
     else if (type === 'exit') this.onExit(p, data);
     else if (type === 'shoot') this.onShoot(p, data);
     else if (type === 'ram') this.onRam(p, data);
+    else if (type === 'action') this.activities.action(p);
+    else if (type === 'buy') this.activities.buy(p, data.item);
+    else if (type === 'cancel') this.activities.endJob(p, 'Mission abandonnée');
     else if (type === 'chat') {
       const text = String(data.text ?? '').trim().slice(0, 140);
       if (text) this.emit('chat', { name: p.name, text });
@@ -84,12 +108,14 @@ export class World {
   onState(p, s) {
     if (p.dead) return;
     p.jacket = num(s.jacket) | 0;
-    p.weapon = WEAPONS[s.weapon] ? s.weapon : null;
+    p.weapon = WEAPONS[s.weapon] && (s.weapon !== 'rifle' || p.owned.includes('rifle')) ? s.weapon : null;
     p.aim = !!s.aim;
     p.pitch = clamp(num(s.pitch), -1, 1);
     const car = this.cars.get(p.carId);
     const limit = HALF_MAP + ROAD_HALF;
-    if (car && s.carState) {
+    if (car && car.driver !== p.id) {
+      p.x = car.x; p.z = car.z; p.y = 0; p.speed = 0;      // passager
+    } else if (car && s.carState) {
       const c = s.carState;
       car.x = clamp(num(c.x, car.x), -limit, limit);
       car.z = clamp(num(c.z, car.z), -limit, limit);
@@ -116,7 +142,15 @@ export class World {
 
   onEnter(p, carId) {
     const car = this.cars.get(carId);
-    if (!car || p.dead || p.carId || car.driver || dist(p, car) > 5 || Math.abs(car.speed) > 9) return;
+    if (!car || p.dead || p.carId || dist(p, car) > 5 || Math.abs(car.speed) > 9) return;
+    if (car.driver) {
+      // Vehicule d'un autre joueur : on monte en passager.
+      if (car.passengers.length >= 3) return;
+      car.passengers.push(p.id);
+      p.carId = car.id;
+      this.emit('entered', { car: car.id, passenger: true }, p.id);
+      return;
+    }
     if (car.kind === 'traffic') {
       this.spawnDriver(car, p);
       this.addHeat(p, 1);
@@ -142,7 +176,7 @@ export class World {
   onRam(p, { car: id, vx, vz }) {
     const car = this.cars.get(id);
     const mine = this.cars.get(p.carId);
-    if (!car || !mine || car.driver || car.kind === 'parked' || dist(car, mine) > 9) return;
+    if (!car || !mine || mine.driver !== p.id || car.driver || car.kind === 'parked' || dist(car, mine) > 9) return;
     car.kx = clamp(num(vx), -20, 20);
     car.kz = clamp(num(vz), -20, 20);
     car.stun = 1.2;
@@ -158,7 +192,11 @@ export class World {
 
   damagePlayer(p, amount, attacker = null) {
     if (p.dead) return;
-    p.health -= amount;
+    if (p.armor > 0) {
+      const absorbed = Math.min(p.armor, amount * 0.7);
+      p.armor -= absorbed;
+      p.health -= amount - absorbed;
+    } else p.health -= amount;
     p.lastHurt = this.time;
     this.emit('hurt', { amount }, p.id);
     if (p.health > 0) return;
@@ -175,11 +213,11 @@ export class World {
   // ---------- Tirs ----------
   onShoot(p, data) {
     const weapon = WEAPONS[p.weapon];
-    if (!weapon || p.dead || p.carId || this.time - p.lastShot < weapon.delay * 0.7) return;
+    if (!weapon || p.dead || this.cars.get(p.carId)?.driver === p.id || this.time - p.lastShot < weapon.delay * 0.7) return;
     const o = { x: num(data.ox, NaN), y: num(data.oy, NaN), z: num(data.oz, NaN) };
     const d = { x: num(data.dx), y: num(data.dy), z: num(data.dz) };
     const length = Math.hypot(d.x, d.y, d.z);
-    if (!length || !(Math.hypot(o.x - p.x, o.z - p.z) < 8)) return;
+    if (!length || !(Math.hypot(o.x - p.x, o.z - p.z) < (p.carId ? 18 : 8))) return;
     p.lastShot = this.time;
     d.x /= length; d.y /= length; d.z /= length;
 
@@ -243,13 +281,13 @@ export class World {
     }
     for (const ped of this.peds.values()) if (!ped.dead) consider(cylinder(ped.x, ped.z, 0.42, 0, 2), 'ped', ped);
     for (const q of this.players.values()) if (q !== shooter && !q.dead && !q.carId) consider(cylinder(q.x, q.z, 0.42, q.y, q.y + 1.85), 'player', q);
-    for (const car of this.cars.values()) for (const c of circlesOf(car)) consider(cylinder(c.x, c.z, c.r, 0.2, 1.6), 'car', car);
+    for (const car of this.cars.values()) if (car.id !== shooter.carId) for (const c of circlesOf(car)) consider(cylinder(c.x, c.z, c.r, 0.2, 1.6), 'car', car);
     return best;
   }
 
   // ---------- Voitures ----------
   addCar(kind, x, z, yaw, color) {
-    const car = { id: this.nextId++, kind, x, z, yaw, color, speed: 0, steer: 0, braking: false, driver: null, health: 100, siren: false, stun: 0, kx: 0, kz: 0, wait: 0, path: [], cooldown: 0 };
+    const car = { id: this.nextId++, kind, x, z, yaw, color, speed: 0, steer: 0, braking: false, driver: null, passengers: [], wanted: null, health: 100, siren: false, stun: 0, kx: 0, kz: 0, wait: 0, path: [], cooldown: 0 };
     this.cars.set(car.id, car);
     return car;
   }
@@ -439,7 +477,7 @@ export class World {
   managePolice() {
     let stars = 0;
     for (const p of this.players.values()) stars = Math.max(stars, p.stars);
-    const police = [...this.cars.values()].filter((c) => c.kind === 'police' && !c.driver);
+    const police = [...this.cars.values()].filter((c) => c.kind === 'police' && !c.driver && !c.passengers.length);
     const wanted = stars ? Math.min(6, stars + 1) : 0;
     const suspect = [...this.players.values()].find((p) => p.stars === stars && stars);
     if (police.length < wanted && this.time > (this.nextPolice ?? 0)) {
@@ -553,6 +591,7 @@ export class World {
   }
 
   tick(dt) {
+    const before = this.time;
     this.time += dt;
     this.lastDt = dt;
     for (const car of this.cars.values()) {
@@ -574,14 +613,20 @@ export class World {
         if (car.health > 0) this.updateTraffic(car, dt);
         else {
           car.speed = 0;
-          if (this.farFromPlayers(car.x, car.z, 60)) this.cars.delete(car.id);
+          if (!car.wanted && this.farFromPlayers(car.x, car.z, 60)) this.cars.delete(car.id);
         }
-      } else if (car.kind === 'police') this.updatePolice(car, dt);
+      } else if (car.kind === 'police' && !car.passengers.length) this.updatePolice(car, dt);
     }
+    // Les passagers suivent leur vehicule.
+    for (const p of this.players.values()) {
+      const car = this.cars.get(p.carId);
+      if (car) { p.x = car.x; p.z = car.z; }
+    }
+    this.activities.tick(before);
     this.runOver();
     // Recycle les voitures trop eloignees de tout le monde.
     if (this.players.size) {
-      for (const car of this.cars.values()) if (car.kind === 'traffic' && !car.driver && this.farFromPlayers(car.x, car.z, 160)) this.cars.delete(car.id);
+      for (const car of this.cars.values()) if (car.kind === 'traffic' && !car.driver && !car.wanted && this.farFromPlayers(car.x, car.z, 160)) this.cars.delete(car.id);
     }
     for (const ped of this.peds.values()) this.updatePed(ped, dt);
     this.managePolice();
@@ -620,7 +665,8 @@ export class World {
     const r = (v) => Math.round(v * 100) / 100;
     return {
       t: r(this.time),
-      p: [...this.players.values()].map((p) => ({ id: p.id, name: p.name, x: r(p.x), y: r(p.y), z: r(p.z), yaw: r(p.yaw), speed: r(p.speed), air: p.air, aim: p.aim, pitch: r(p.pitch), weapon: p.weapon, car: p.carId, hp: Math.round(p.health), dead: p.dead, jacket: p.jacket, stars: p.stars, kills: p.kills })),
+      race: this.activities.snapshot(),
+      p: [...this.players.values()].map((p) => ({ id: p.id, name: p.name, x: r(p.x), y: r(p.y), z: r(p.z), yaw: r(p.yaw), speed: r(p.speed), air: p.air, aim: p.aim, pitch: r(p.pitch), weapon: p.weapon, car: p.carId, hp: Math.round(p.health), dead: p.dead, jacket: p.jacket, stars: p.stars, kills: p.kills, money: p.money, owned: p.owned, armor: Math.round(p.armor), job: p.job && { type: p.job.type, car: p.job.car, x: r(p.job.x), z: r(p.job.z), left: Math.ceil(p.job.until - this.time), reward: p.job.reward } })),
       c: [...this.cars.values()].map((c) => ({ id: c.id, kind: c.kind, x: r(c.x), z: r(c.z), yaw: r(c.yaw), speed: r(c.speed), steer: r(c.steer), braking: c.braking, color: c.color, driver: c.driver, hp: Math.round(c.health), siren: c.siren })),
       n: [...this.peds.values()].map((n) => ({ id: n.id, x: r(n.x), z: r(n.z), yaw: r(n.yaw), speed: r(n.speed), dead: n.dead, look: n.look })),
     };
