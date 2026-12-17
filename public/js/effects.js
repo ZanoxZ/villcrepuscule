@@ -26,6 +26,21 @@ export class Effects {
     this.sirenLights = [new THREE.PointLight(0xff1830, 0, 22, 1.6), new THREE.PointLight(0x2050ff, 0, 22, 1.6)];
     scene.add(this.flashLight, ...this.sirenLights);
     this.flashTime = 0;
+    this.boomLight = new THREE.PointLight(0xff8a30, 0, 60, 1.4);
+    this.boomTime = 0;
+    scene.add(this.boomLight);
+    // Particules de fumee (opaques) et de feu (additives).
+    const make = (additiveBlend) => Array.from({ length: additiveBlend ? 60 : 90 }, () => {
+      const material = new THREE.SpriteMaterial({ map: halo, color: 0xffffff, transparent: true, depthWrite: false, blending: additiveBlend ? THREE.AdditiveBlending : THREE.NormalBlending });
+      const sprite = new THREE.Sprite(material);
+      sprite.visible = false;
+      scene.add(sprite);
+      return { sprite, life: 0, max: 1, vx: 0, vy: 0, vz: 0, g: 0, grow: 0, size: 1, peak: 1 };
+    });
+    this.smoke = make(false);
+    this.flames = make(true);
+    this.smokeCursor = 0;
+    this.flameCursor = 0;
     this.cursor = 0;
     this.tracerCursor = 0;
   }
@@ -37,6 +52,53 @@ export class Effects {
     item.object.scale.setScalar(size);
     item.object.visible = true;
     item.life = item.max = life;
+  }
+
+  puff(list, key, x, y, z, { vx = 0, vy = 1, vz = 0, g = 0, size = 1, grow = 1, life = 1.5, color = 0x303034, peak = 0.5 }) {
+    const item = list[this[key]++ % list.length];
+    item.sprite.position.set(x, y, z);
+    item.sprite.material.color.setHex(color);
+    item.sprite.visible = true;
+    Object.assign(item, { life, max: life, vx, vy, vz, g, grow, size, peak });
+  }
+
+  // Fumee puis flammes selon l'etat de la voiture ; appele une fois par voiture et par image.
+  burn(car, dt, camera) {
+    const info = car.info;
+    if (!info) return;
+    const hp = info.hp ?? 100;
+    if (hp >= 55 && !info.wreck) return;
+    if (Math.hypot(car.position.x - camera.position.x, car.position.z - camera.position.z) > 90) return;
+    // Cadence d'emission : plus la voiture est abimee, plus c'est dense.
+    const rate = info.wreck ? 5 : info.fire ? 22 : hp < 25 ? 12 : 6;
+    car._emit = (car._emit ?? 0) + dt * rate;
+    const fx = Math.sin(car.yaw);
+    const fz = Math.cos(car.yaw);
+    while (car._emit >= 1) {
+      car._emit -= 1;
+      const x = car.position.x + fx * 1.5 + (Math.random() - 0.5) * 0.7;
+      const z = car.position.z + fz * 1.5 + (Math.random() - 0.5) * 0.7;
+      if (info.fire) {
+        this.puff(this.flames, 'flameCursor', x, 0.9, z, { vx: (Math.random() - 0.5) * 0.8, vy: 1.8 + Math.random(), vz: (Math.random() - 0.5) * 0.8, size: 1.3, grow: -0.6, life: 0.55, color: Math.random() < 0.5 ? 0xff7a1a : 0xffc040, peak: 0.9 });
+      }
+      this.puff(this.smoke, 'smokeCursor', x, 1.1, z, { vx: (Math.random() - 0.5) * 0.6 + 0.3, vy: 1.4 + Math.random() * 0.8, vz: (Math.random() - 0.5) * 0.6, size: info.fire || info.wreck ? 1.2 : 0.8, grow: 1.6, life: info.fire ? 2.4 : 1.8, color: info.fire || info.wreck ? 0x141416 : hp < 25 ? 0x45454a : 0x707076, peak: 0.55 });
+    }
+  }
+
+  explosion(x, z) {
+    this.boomLight.position.set(x, 3, z);
+    this.boomTime = 0.9;
+    for (let i = 0; i < 9; i++) {
+      this.puff(this.flames, 'flameCursor', x + (Math.random() - 0.5) * 2, 0.8 + Math.random() * 1.5, z + (Math.random() - 0.5) * 2, { vx: (Math.random() - 0.5) * 5, vy: 2 + Math.random() * 4, vz: (Math.random() - 0.5) * 5, size: 4 + Math.random() * 3, grow: 2.5, life: 0.7 + Math.random() * 0.4, color: i % 3 ? 0xff7a1a : 0xffd070, peak: 1 });
+    }
+    for (let i = 0; i < 16; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const v = 5 + Math.random() * 9;
+      this.puff(this.flames, 'flameCursor', x, 1, z, { vx: Math.cos(a) * v, vy: 5 + Math.random() * 8, vz: Math.sin(a) * v, g: 18, size: 0.5, grow: -0.3, life: 0.9, color: 0xffa030, peak: 1 });
+    }
+    for (let i = 0; i < 14; i++) {
+      this.puff(this.smoke, 'smokeCursor', x + (Math.random() - 0.5) * 3, 1.5, z + (Math.random() - 0.5) * 3, { vx: (Math.random() - 0.5) * 3, vy: 2 + Math.random() * 2.5, vz: (Math.random() - 0.5) * 3, size: 3, grow: 3, life: 3.5 + Math.random() * 1.5, color: 0x18181a, peak: 0.7 });
+    }
   }
 
   shot(from, to, hit) {
@@ -68,6 +130,24 @@ export class Effects {
         if (item.life <= 0) item.object.visible = false;
       }
     }
+    for (const list of [this.smoke, this.flames]) {
+      for (const item of list) {
+        if (item.life <= 0) continue;
+        item.life -= dt;
+        item.vy -= item.g * dt;
+        const sprite = item.sprite;
+        sprite.position.x += item.vx * dt;
+        sprite.position.y = Math.max(0.1, sprite.position.y + item.vy * dt);
+        sprite.position.z += item.vz * dt;
+        item.size = Math.max(0.05, item.size + item.grow * dt);
+        sprite.scale.setScalar(item.size);
+        const t = Math.max(0, item.life / item.max);
+        sprite.material.opacity = item.peak * Math.min(1, t * 3) * t;
+        if (item.life <= 0) sprite.visible = false;
+      }
+    }
+    this.boomTime -= dt;
+    this.boomLight.intensity = this.boomTime > 0 ? 400 * this.boomTime : 0;
     this.flashTime -= dt;
     this.flashLight.intensity = this.flashTime > 0 ? 12 : 0;
     this.sirenLights.forEach((light, i) => {
@@ -93,6 +173,9 @@ export class Sound {
     this.sirenGain.gain.value = 0;
     this.siren.connect(this.sirenGain).connect(this.ctx.destination);
     this.siren.start();
+    // Explosion : un fichier audio/explosion.ogg est utilise s'il existe, sinon synthese.
+    fetch('audio/explosion.ogg').then((r) => (r.ok ? r.arrayBuffer() : Promise.reject()))
+      .then((b) => this.ctx.decodeAudioData(b)).then((buf) => { this.boomBuffer = buf; }).catch(() => {});
     // Vrai coup de feu enregistre ; le souffle synthetise sert de repli.
     fetch('audio/tir.ogg').then((r) => (r.ok ? r.arrayBuffer() : Promise.reject()))
       .then((b) => this.ctx.decodeAudioData(b)).then((buf) => { this.shotBuffer = buf; }).catch(() => {});
@@ -119,6 +202,43 @@ export class Sound {
     gain.gain.value = volume * 0.5;
     source.connect(filter).connect(gain).connect(this.ctx.destination);
     source.start();
+  }
+
+  boom(volume) {
+    if (!this.ctx || volume <= 0.02) return;
+    const now = this.ctx.currentTime;
+    const out = this.ctx.createGain();
+    out.gain.value = Math.min(1, volume);
+    out.connect(this.ctx.destination);
+    if (this.boomBuffer) {
+      const real = this.ctx.createBufferSource();
+      real.buffer = this.boomBuffer;
+      real.connect(out);
+      real.start();
+      return;
+    }
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = this.noise;
+    noise.loop = true;
+    const low = this.ctx.createBiquadFilter();
+    low.type = 'lowpass';
+    low.frequency.setValueAtTime(1800, now);
+    low.frequency.exponentialRampToValueAtTime(120, now + 1.4);
+    const env = this.ctx.createGain();
+    env.gain.setValueAtTime(1.2, now);
+    env.gain.exponentialRampToValueAtTime(0.001, now + 1.6);
+    noise.connect(low).connect(env).connect(out);
+    noise.start(now);
+    noise.stop(now + 1.7);
+    const thump = this.ctx.createOscillator();
+    thump.frequency.setValueAtTime(110, now);
+    thump.frequency.exponentialRampToValueAtTime(28, now + 0.9);
+    const tg = this.ctx.createGain();
+    tg.gain.setValueAtTime(1, now);
+    tg.gain.exponentialRampToValueAtTime(0.001, now + 1.1);
+    thump.connect(tg).connect(out);
+    thump.start(now);
+    thump.stop(now + 1.2);
   }
 
   update(sirenVolume, time) {

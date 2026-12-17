@@ -131,6 +131,10 @@ net.on('eject', ({ x, z }) => {
   player.position.set(x, 0.15, z);
   player.sync();
 });
+net.on('boom', ({ x, z }) => {
+  effects.explosion(x, z);
+  sound.boom(1 - Math.hypot(x - camera.position.x, z - camera.position.z) / 140);
+});
 net.on('bump', ({ x, z }) => effects.spark(x, 0.8, z, 0xc81e32, 1.2, 0.3));
 net.on('chat', ({ name, text }) => hud.chat(name, text));
 net.on('feed', (text) => hud.feed(text));
@@ -221,7 +225,7 @@ function leaveCar() {
 
 function exitCar() {
   const car = activeCar ?? ride;
-  if (Math.abs(car.speed) > 6) return;
+  if (Math.abs(car.speed) > 6 && !car.info?.fire) return;
   // Sortie cote conducteur (gauche), sinon cote droit, sinon derriere.
   const fx = Math.sin(car.yaw);
   const fz = Math.cos(car.yaw);
@@ -269,6 +273,16 @@ function driveCars(dt, controls) {
       }
     }
   }
+}
+
+// Choc violent contre un mur ou une voiture : le serveur en deduit les degats.
+let lastCarSpeed = 0;
+function reportCrash(car) {
+  if (!car) { lastCarSpeed = 0; return; }
+  const speed = Math.abs(car.speed);
+  const drop = lastCarSpeed - speed;
+  if (drop > 5 && car.health > 0) net.send('crash', { amount: drop * 2.4 });
+  lastCarSpeed = speed;
 }
 
 function reportRam(mine, velocity, cars) {
@@ -407,7 +421,8 @@ function step(dt) {
   // Gyrophares : lumiere et son selon la patrouille la plus proche.
   const sirens = [...replicas.cars.values()].filter((c) => c.siren && c !== activeCar)
     .sort((a, b) => a.position.distanceToSquared(focus) - b.position.distanceToSquared(focus));
-  for (const car of replicas.cars.values()) car.flash(elapsed);
+  for (const car of replicas.cars.values()) { car.flash(elapsed); effects.burn(car, dt, camera); }
+  reportCrash(activeCar);
   effects.update(dt, sirens, elapsed);
   sound.update(sirens.length ? Math.max(0, 1 - sirens[0].position.distanceTo(focus) / 90) : 0, elapsed);
 
@@ -427,7 +442,8 @@ function step(dt) {
   if (here.text && !activities.shopOpen) prompt = here.text;
   if (ride && !prompt) prompt = 'Passager · tu peux tirer (1 pistolet, clic)';
   const goal = activities.update(elapsed, { me, race: replicas.latest?.race, myId: net.id, position: focus });
-  if (activeCar && activeCar.health <= 0) prompt = 'Moteur hors service — E pour descendre';
+  if (activeCar?.info?.fire) prompt = 'La voiture va exploser — E pour sauter !';
+  else if (activeCar && activeCar.health <= 0) prompt = 'Moteur hors service — E pour descendre';
   const others = (replicas.latest?.p ?? []).filter((p) => p.id !== net.id);
   const weaponText = !weapon ? 'Mains nues' : `${WEAPONS[weapon].name}  ${reloading ? 'rechargement…' : `${ammo[weapon]} / ${WEAPONS[weapon].clip}`}`;
   hud.update(dt, { position: focus, yaw: rig.yaw - Math.PI, cars: replicas.cars.values(), players: others, activeCar, prompt: input.active ? prompt : '', me, weaponText, aiming: aiming || (!!ride && armed), time: elapsed, markers: MARKERS, goal });

@@ -40,7 +40,7 @@ io.on('connection', (socket) => {
     if (world.players.size >= MAX_PLAYERS) { socket.emit('feed', 'Serveur complet'); return; }
     world.addPlayer(socket.id, data?.name, data?.save);
   });
-  for (const type of ['state', 'enter', 'exit', 'shoot', 'ram', 'chat', 'action', 'buy', 'cancel']) {
+  for (const type of ['state', 'enter', 'exit', 'shoot', 'ram', 'crash', 'chat', 'action', 'buy', 'cancel']) {
     socket.on(type, (data) => {
       // Une donnee mal formee d'un client ne doit jamais arreter le serveur.
       try { world.handle(socket.id, type, data ?? {}); } catch (error) { console.warn(type, error.message); }

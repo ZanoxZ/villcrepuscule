@@ -119,7 +119,7 @@ export class Activities {
     p.money -= PAINT_PRICE;
     car.color = pick(PAINTS.filter((c) => c !== car.color));
     car.kind = 'parked';
-    car.health = 100;
+    if (!car.exploded) { car.health = 100; car.burning = false; }
     for (const id of [car.driver, ...car.passengers]) {
       const q = this.world.players.get(id);
       if (q) { q.heat = 0; q.stars = 0; }

@@ -67,7 +67,8 @@ export class Replicas {
       }
       car.info = this.latest.c.find((c) => c.id === id) ?? s;
       car.health = s.hp;
-      car.setColor(s.color);
+      car.setColor(s.wreck ? 0x101012 : s.color);
+      if (s.wreck) { car.tailMaterial.emissiveIntensity = 0; car.headMaterial.emissiveIntensity = 0; }
       car.root.visible = near(s, 170);
       car.setShadow(near(s, 45));
       if (car === activeCar) return;                 // ma voiture : physique locale
