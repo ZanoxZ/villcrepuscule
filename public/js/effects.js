@@ -93,10 +93,23 @@ export class Sound {
     this.sirenGain.gain.value = 0;
     this.siren.connect(this.sirenGain).connect(this.ctx.destination);
     this.siren.start();
+    // Vrai coup de feu enregistre ; le souffle synthetise sert de repli.
+    fetch('audio/tir.ogg').then((r) => (r.ok ? r.arrayBuffer() : Promise.reject()))
+      .then((b) => this.ctx.decodeAudioData(b)).then((buf) => { this.shotBuffer = buf; }).catch(() => {});
   }
 
   shot(volume) {
     if (!this.ctx || volume <= 0.01) return;
+    if (this.shotBuffer) {
+      const real = this.ctx.createBufferSource();
+      real.buffer = this.shotBuffer;
+      real.playbackRate.value = 0.95 + Math.random() * 0.1;
+      const level = this.ctx.createGain();
+      level.gain.value = Math.min(1, volume) * 0.7;
+      real.connect(level).connect(this.ctx.destination);
+      real.start();
+      return;
+    }
     const source = this.ctx.createBufferSource();
     source.buffer = this.noise;
     const filter = this.ctx.createBiquadFilter();

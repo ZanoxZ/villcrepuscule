@@ -321,9 +321,13 @@ export class GameAudio {
     }
 
     this.samples = {};
+    this.buffers = {};
+    this.launchUntil = 0;
     this.loadSample('moteur', 'audio/moteur.ogg');
     this.loadSample('pneus', 'audio/pneus.ogg');
     this.loadSample('vent', 'audio/vent.ogg');
+    this.loadSample('pluie', 'audio/pluie.ogg');
+    this.loadBuffer('acceleration', 'audio/acceleration.ogg');
 
     this.radio = new Radio(ctx, ctx.destination);
     this.radio.tune(0);
@@ -345,6 +349,28 @@ export class GameAudio {
       source.start();
       this.samples[name] = { source, gain };
     } catch { /* repli sur la synthese */ }
+  }
+
+  async loadBuffer(name, url) {
+    try {
+      const res = await fetch(url);
+      if (res.ok) this.buffers[name] = await this.ctx.decodeAudioData(await res.arrayBuffer());
+    } catch { /* optionnel */ }
+  }
+
+  // Reprise des gaz depuis l'arret : vraie accelération enregistrée dans l'habitacle.
+  launch() {
+    const buffer = this.buffers.acceleration;
+    if (!buffer) return;
+    const now = this.ctx.currentTime;
+    const source = this.ctx.createBufferSource();
+    source.buffer = buffer;
+    const gain = this.ctx.createGain();
+    gain.gain.value = 0.6;
+    source.connect(gain).connect(this.ctx.destination);
+    source.start(now);
+    this.launchUntil = now + buffer.duration;
+    this.launchSource = source;
   }
 
   // Touche N : station suivante, puis radio eteinte.
@@ -385,11 +411,15 @@ export class GameAudio {
       // Vrai moteur : la hauteur suit le rapport engage, le volume suit l'acceleration.
       const rate = 0.75 + ratio * 0.85 + gear * 0.12 + throttle * 0.1;
       real.source.playbackRate.setTargetAtTime(rate, now, 0.06);
-      real.gain.gain.setTargetAtTime(running ? Math.min(0.6, 0.2 + 0.25 * throttle + 0.004 * speed) : 0, now, 0.1);
+      const duck = now < this.launchUntil ? 0.35 : 1;
+      real.gain.gain.setTargetAtTime(running ? Math.min(0.6, 0.2 + 0.25 * throttle + 0.004 * speed) * duck : 0, now, 0.1);
     }
     for (const { osc, mult } of this.engine) osc.frequency.setTargetAtTime(f * mult, now, 0.06);
     this.engineFilter.frequency.setTargetAtTime(320 + throttle * 650 + speed * 14, now, 0.08);
     this.engineGain.gain.setTargetAtTime(running && !real ? Math.min(0.16, 0.05 + 0.07 * throttle + 0.0015 * speed) : 0, now, 0.1);
+
+    if (driving && running && throttle && speed < 2.5 && this.wasStill && now > this.launchUntil + 1) this.launch();
+    this.wasStill = !vehicle || speed < 2.5;
 
     const slide = vehicle && speed > 4 ? clamp((Math.abs(vehicle.lateral ?? 0) - 2.5) / 6, 0, 1) : 0;
     const hardBrake = vehicle?.braking && speed > 14 ? 0.4 : 0;
@@ -400,7 +430,9 @@ export class GameAudio {
     const wind = this.samples.vent;
     if (wind) wind.gain.gain.setTargetAtTime(vehicle ? clamp(speed / 30, 0, 1) * 0.5 : 0.08, now, 0.3);
     this.hornGain.gain.setTargetAtTime(horn && driving ? 0.09 : 0, now, 0.02);
-    this.rainGain.gain.setTargetAtTime(vehicle ? 0.018 : 0.035, now, 0.3);
+    const rain = this.samples.pluie;
+    this.rainGain.gain.setTargetAtTime(rain ? 0 : vehicle ? 0.018 : 0.035, now, 0.3);
+    if (rain) rain.gain.gain.setTargetAtTime(vehicle ? 0.12 : 0.22, now, 0.4);
     this.radio.setActive(!!vehicle);
 
     if (driving && this.lastSpeed - speed > 3.5) this.crash(clamp((this.lastSpeed - speed) / 12, 0.2, 1));
