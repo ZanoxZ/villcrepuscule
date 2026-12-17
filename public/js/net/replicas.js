@@ -120,6 +120,9 @@ export class Replicas {
       other.dead = s.dead;
       other.aiming = s.aim;
       other.aimPitch = s.pitch;
+      other.setHealthBar(s.hp, s.armor);
+      if (other.bar) other.bar.sprite.visible = !s.dead;
+      if (other.tag) other.tag.visible = !s.dead;
       other.equip(s.weapon);
       other.animate(dt);
       other.sync();

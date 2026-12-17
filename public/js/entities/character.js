@@ -176,12 +176,45 @@ export class Character {
     this.root.add(this.tag);
   }
 
+  // Barre de vie (et armure) au-dessus de la tete, redessinee seulement quand elle change.
+  setHealthBar(hp, armor = 0) {
+    if (!this.bar) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 64;
+      canvas.height = 10;
+      const texture = new THREE.CanvasTexture(canvas);
+      texture.magFilter = THREE.NearestFilter;
+      texture.minFilter = THREE.NearestFilter;
+      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, depthWrite: false }));
+      sprite.scale.set(1.1, 0.17, 1);
+      sprite.position.y = 2.02;
+      this.root.add(sprite);
+      this.bar = { canvas, texture, sprite, key: '' };
+    }
+    const key = `${Math.round(hp)}|${Math.round(armor)}`;
+    if (key === this.bar.key) return;
+    this.bar.key = key;
+    const g = this.bar.canvas.getContext('2d');
+    g.clearRect(0, 0, 64, 10);
+    g.fillStyle = '#0c0a14';
+    g.fillRect(0, 0, 64, 10);
+    const ratio = Math.max(0, Math.min(1, hp / 100));
+    g.fillStyle = ratio > 0.5 ? '#5be37d' : ratio > 0.25 ? '#ffb347' : '#ff4a55';
+    g.fillRect(1, 1, Math.round(62 * ratio), armor > 0 ? 5 : 8);
+    if (armor > 0) {
+      g.fillStyle = '#6ab7ff';
+      g.fillRect(1, 6, Math.round(62 * Math.min(1, armor / 100)), 3);
+    }
+    this.bar.texture.needsUpdate = true;
+  }
+
   setShadow(on) { for (const mesh of this.meshes) mesh.castShadow = on; }
 
   dispose() {
     this.scene.remove(this.root);
     this.tag?.material.map.dispose();
     this.tag?.material.dispose();
+    if (this.bar) { this.bar.texture.dispose(); this.bar.sprite.material.dispose(); }
   }
 
   // Deplacement du joueur local. `aim` = vise ou tire : le corps suit la camera.

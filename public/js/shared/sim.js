@@ -277,6 +277,7 @@ export class World {
     if (p.health > 0) return;
     p.health = 0;
     p.dead = true;
+    p.deaths = (p.deaths ?? 0) + 1;
     p.respawnAt = this.time + 4;
     this.leaveCar(p);
     p.heat = 0; p.stars = 0;
@@ -742,7 +743,7 @@ export class World {
     return {
       t: r(this.time),
       race: this.activities.snapshot(),
-      p: [...this.players.values()].map((p) => ({ id: p.id, name: p.name, x: r(p.x), y: r(p.y), z: r(p.z), yaw: r(p.yaw), speed: r(p.speed), air: p.air, aim: p.aim, pitch: r(p.pitch), weapon: p.weapon, car: p.carId, hp: Math.round(p.health), dead: p.dead, jacket: p.jacket, stars: p.stars, kills: p.kills, money: p.money, owned: p.owned, armor: Math.round(p.armor), job: p.job && { type: p.job.type, car: p.job.car, x: r(p.job.x), z: r(p.job.z), left: Math.ceil(p.job.until - this.time), reward: p.job.reward } })),
+      p: [...this.players.values()].map((p) => ({ id: p.id, name: p.name, x: r(p.x), y: r(p.y), z: r(p.z), yaw: r(p.yaw), speed: r(p.speed), air: p.air, aim: p.aim, pitch: r(p.pitch), weapon: p.weapon, car: p.carId, hp: Math.round(p.health), dead: p.dead, jacket: p.jacket, stars: p.stars, kills: p.kills, deaths: p.deaths ?? 0, money: p.money, owned: p.owned, armor: Math.round(p.armor), job: p.job && { type: p.job.type, car: p.job.car, x: r(p.job.x), z: r(p.job.z), left: Math.ceil(p.job.until - this.time), reward: p.job.reward } })),
       c: [...this.cars.values()].map((c) => ({ id: c.id, kind: c.kind, x: r(c.x), z: r(c.z), yaw: r(c.yaw), speed: r(c.speed), steer: r(c.steer), braking: c.braking, color: c.color, driver: c.driver, hp: Math.round(c.health), siren: c.siren, fire: c.burning ? 1 : 0, wreck: c.exploded ? 1 : 0 })),
       n: [...this.peds.values()].map((n) => ({ id: n.id, x: r(n.x), z: r(n.z), yaw: r(n.yaw), speed: r(n.speed), dead: n.dead, look: n.look })),
     };

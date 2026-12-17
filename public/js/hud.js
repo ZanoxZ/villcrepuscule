@@ -8,7 +8,7 @@ const NAMES_Z = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th'];
 export class Hud {
   constructor(colliders) {
     const $ = (id) => document.getElementById(id);
-    this.el = Object.fromEntries(['speed', 'speedValue', 'prompt', 'street', 'stars', 'healthBar', 'weapon', 'crosshair', 'feed', 'chat', 'banner', 'hurt'].map((id) => [id, $(id)]));
+    this.el = Object.fromEntries(['speed', 'speedValue', 'prompt', 'street', 'stars', 'healthBar', 'weapon', 'crosshair', 'feed', 'chat', 'banner', 'hurt', 'scoreboard'].map((id) => [id, $(id)]));
     this.ctx = $('minimap').getContext('2d');
     this.blocks = colliders.boxes.filter((b) => b.height > 8);
     this.hurtLevel = 0;
@@ -31,6 +31,39 @@ export class Hud {
   chat(name, text) { this.line(this.el.chat, [['b', `${name} : `], ['span', text]], 14000); }
   feed(text) { this.line(this.el.feed, [['span', text]], 6000); }
   hurt() { this.hurtLevel = 1; }
+  // Tableau des scores (maintenir Tab) : reconstruit quatre fois par seconde seulement.
+  scores(show, players, myId, dt) {
+    const el = this.el.scoreboard;
+    el.hidden = !show;
+    if (!show) { this.scoreTimer = 0; return; }
+    this.scoreTimer = (this.scoreTimer ?? 0) - dt;
+    if (this.scoreTimer > 0) return;
+    this.scoreTimer = 0.25;
+    const rows = [...players].sort((a, b) => (b.kills - a.kills) || ((a.deaths ?? 0) - (b.deaths ?? 0)) || b.money - a.money);
+    el.textContent = '';
+    const title = document.createElement('h3');
+    title.textContent = `Joueurs en ville · ${rows.length}`;
+    const table = document.createElement('table');
+    const head = table.insertRow();
+    for (const label of ['Joueur', 'Kills', 'Morts', 'Argent', 'Recherché']) {
+      const th = document.createElement('th');
+      th.textContent = label;
+      head.append(th);
+    }
+    for (const p of rows) {
+      const tr = table.insertRow();
+      if (p.id === myId) tr.className = 'me';
+      if (p.dead) tr.classList.add('dead');
+      const cells = [p.name, p.kills ?? 0, p.deaths ?? 0, `${p.money ?? 0} $`, '★'.repeat(p.stars ?? 0) || '—'];
+      cells.forEach((value, i) => {
+        const td = tr.insertCell();
+        td.textContent = String(value);
+        if (i === 4) td.className = 'stars';
+      });
+    }
+    el.append(title, table);
+  }
+
   hitMarker() { this.hitTime = 0.15; }
   banner(text) { this.el.banner.hidden = !text; this.el.banner.textContent = text ?? ''; }
 

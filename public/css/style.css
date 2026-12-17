@@ -44,3 +44,13 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #171230; f
 #radio { position: absolute; right: 28px; bottom: 100px; font-size: 14px; letter-spacing: 2px; color: #ffcf8a; }
 #radio[hidden] { display: none; }
 .credits{font-size:11px;opacity:.55;margin-top:6px}
+
+#scoreboard { position: absolute; left: 50%; top: 14%; transform: translateX(-50%); min-width: 440px; max-width: 92vw; padding: 14px 18px 12px; background: rgba(14, 10, 26, 0.84); border: 1px solid rgba(255, 207, 138, 0.35); border-radius: 10px; color: #f3e9ff; font-size: 15px; backdrop-filter: blur(3px); }
+#scoreboard h3 { margin: 0 0 8px; font-size: 13px; letter-spacing: 0.18em; text-transform: uppercase; color: #ffcf8a; }
+#scoreboard table { width: 100%; border-collapse: collapse; }
+#scoreboard th { text-align: right; font-weight: normal; font-size: 12px; opacity: 0.6; padding: 2px 8px; }
+#scoreboard td { text-align: right; padding: 4px 8px; font-variant-numeric: tabular-nums; }
+#scoreboard th:first-child, #scoreboard td:first-child { text-align: left; }
+#scoreboard tr.me td { color: #ffcf8a; font-weight: bold; }
+#scoreboard tr.dead td { opacity: 0.5; }
+#scoreboard .stars { color: #ffd23f; letter-spacing: 1px; }
