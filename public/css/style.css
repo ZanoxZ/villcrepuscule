@@ -54,3 +54,4 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #171230; f
 #scoreboard tr.me td { color: #ffcf8a; font-weight: bold; }
 #scoreboard tr.dead td { opacity: 0.5; }
 #scoreboard .stars { color: #ffd23f; letter-spacing: 1px; }
+#clock { position: absolute; left: 14px; top: 30px; font-size: 14px; letter-spacing: 0.12em; color: #ffcf8a; opacity: 0.85; text-shadow: 0 1px 4px #000; }

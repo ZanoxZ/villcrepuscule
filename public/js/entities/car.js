@@ -1,5 +1,6 @@
 // Berline low-poly et physique arcade : acceleration, freinage, marche arriere, derapage.
 import * as THREE from 'three';
+import { env } from '../world/glow.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { groundHeight } from '../config.js';
 import { rimTexture, glowTexture } from '../world/textures.js';
@@ -259,10 +260,11 @@ export class Car {
       w.wheel.rotation.x = this.spin;
       if (w.front) w.pivot.rotation.y = this.steer;
     }
-    this.tailMaterial.emissiveIntensity = this.braking ? 3 : this.occupied ? 1.4 : 0.7;
-    this.headMaterial.emissiveIntensity = this.occupied ? 4 : 0.15;
+    const dark = 0.3 + 0.7 * env.night;     // feux moins eclatants en plein jour
+    this.tailMaterial.emissiveIntensity = (this.braking ? 3 : this.occupied ? 1.4 : 0.7) * dark;
+    this.headMaterial.emissiveIntensity = (this.occupied ? 4 : 0.15) * dark;
     for (const s of this.tailGlow) {
-      s.material.opacity = this.braking ? 0.65 : this.occupied ? 0.45 : 0.2;
+      s.material.opacity = (this.braking ? 0.65 : this.occupied ? 0.45 : 0.2) * dark;
       s.scale.setScalar(this.braking ? 1.05 : 0.7);
     }
   }
@@ -289,7 +291,7 @@ export class CarLights {
     for (const s of this.spots) {
       car.root.localToWorld(s.position.set(s.userData.x, 0.75, 2.45));
       car.root.localToWorld(s.target.position.set(s.userData.x * 1.6, 0.1, 14));
-      s.intensity = 130;
+      s.intensity = 130 * (0.12 + 0.88 * Math.max(env.night, env.rain * 0.8));
     }
   }
 }

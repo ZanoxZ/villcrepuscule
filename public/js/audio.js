@@ -373,6 +373,28 @@ export class GameAudio {
     this.launchSource = source;
   }
 
+  // Tonnerre synthetise : grondement grave retarde selon la distance de l'eclair.
+  thunder(delay = 1) {
+    if (!this.ready) return;
+    const start = this.ctx.currentTime + delay;
+    const source = this.ctx.createBufferSource();
+    source.buffer = this.noise;
+    source.loop = true;
+    const low = this.ctx.createBiquadFilter();
+    low.type = 'lowpass';
+    low.frequency.setValueAtTime(420, start);
+    low.frequency.exponentialRampToValueAtTime(70, start + 3.5);
+    const env = this.ctx.createGain();
+    const peak = 0.55 / (1 + delay * 0.5);
+    env.gain.setValueAtTime(0.0001, start);
+    env.gain.exponentialRampToValueAtTime(peak, start + 0.12);
+    env.gain.setTargetAtTime(peak * 0.5, start + 0.2, 0.5);
+    env.gain.exponentialRampToValueAtTime(0.0001, start + 3.8);
+    source.connect(low).connect(env).connect(this.ctx.destination);
+    source.start(start);
+    source.stop(start + 4);
+  }
+
   // Touche N : station suivante, puis radio eteinte.
   nextStation() {
     if (!this.ready) return '';
@@ -397,7 +419,7 @@ export class GameAudio {
     source.stop(now + 0.45);
   }
 
-  update({ vehicle, driving, throttle, horn }) {
+  update({ vehicle, driving, throttle, horn, rain = 0.5 }) {
     if (!this.ready) return;
     const now = this.ctx.currentTime;
     const running = !!vehicle && vehicle.health > 0;
@@ -430,9 +452,11 @@ export class GameAudio {
     const wind = this.samples.vent;
     if (wind) wind.gain.gain.setTargetAtTime(vehicle ? clamp(speed / 30, 0, 1) * 0.5 : 0.08, now, 0.3);
     this.hornGain.gain.setTargetAtTime(horn && driving ? 0.09 : 0, now, 0.02);
-    const rain = this.samples.pluie;
-    this.rainGain.gain.setTargetAtTime(rain ? 0 : vehicle ? 0.018 : 0.035, now, 0.3);
-    if (rain) rain.gain.gain.setTargetAtTime(vehicle ? 0.12 : 0.22, now, 0.4);
+    // La pluie s'entend selon la meteo : silence par temps sec, averse nette sous l'orage.
+    const rainLoop = this.samples.pluie;
+    const level = Math.pow(rain, 0.8);
+    this.rainGain.gain.setTargetAtTime(rainLoop ? 0 : (vehicle ? 0.018 : 0.035) * level, now, 0.4);
+    if (rainLoop) rainLoop.gain.gain.setTargetAtTime((vehicle ? 0.14 : 0.26) * level, now, 0.6);
     this.radio.setActive(!!vehicle);
 
     if (driving && this.lastSpeed - speed > 3.5) this.crash(clamp((this.lastSpeed - speed) / 12, 0.2, 1));

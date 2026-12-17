@@ -1,5 +1,6 @@
 // Lampadaires, feux tricolores suspendus, arbres d'automne, feuilles, poubelles et plaques de rue.
 import * as THREE from 'three';
+import { glow as glowing } from './glow.js';
 import { CELL, ROAD_HALF, CURB, HALF_MAP, makeRandom } from '../config.js';
 import { leafTexture, labelTexture, glowTexture } from './textures.js';
 import { Batch } from './batch.js';
@@ -13,7 +14,7 @@ export function buildProps(scene, colliders, lights) {
   const yellow = mat(0x9a6b1f);
   const bin = mat(0x5d2634);
   const lid = mat(0x8d8a99, { metalness: 0.6, roughness: 0.35 });
-  const bulb = mat(0x221408, { emissive: 0xffb45e, emissiveIntensity: 4 });
+  const bulb = glowing(mat(0x221408, { emissive: 0xffb45e, emissiveIntensity: 4 }), 4, 0.15);
   const trunk = mat(0x3a2630, { metalness: 0 });
   const hydrant = mat(0xb4382f);
 

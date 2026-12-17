@@ -43,3 +43,6 @@ Moteur, pneus, vent et radios sont de vrais enregistrements (dossier `public/aud
 - Vent : OpenGameArt « wind whoosh loop », CC0
 - Coup de feu (eaglaxle), pluie (liecio), accélération dans l'habitacle (freesound_community) : fichiers fournis par le joueur, licence Pixabay
 - Fichiers récupérés via https://github.com/esensar/bugged-racing
+
+## Jour, nuit et météo
+Une journée de jeu dure 12 minutes réelles (24 h de jeu, on démarre à 18 h 30). L'heure, la pluie et les éclairs sont calculés à partir de l'horloge du serveur : tous les joueurs voient la même chose. La pluie et le tonnerre sont synthétisés ou issus des fichiers de `public/audio`. L'heure s'affiche en haut à gauche.

@@ -1,5 +1,6 @@
 // Nombre fixe de lumieres ponctuelles, deplacees vers les sources les plus proches du joueur.
 import * as THREE from 'three';
+import { env } from './glow.js';
 
 export class LightPool {
   constructor(scene, sources, count = 10) {
@@ -28,7 +29,7 @@ export class LightPool {
       light.position.set(s.x, s.y, s.z);
       light.color.copy(s.color);
       light.distance = s.distance;
-      light.intensity = s.intensity * THREE.MathUtils.clamp((limit - s.d) / 6, 0, 1);
+      light.intensity = s.intensity * THREE.MathUtils.clamp((limit - s.d) / 6, 0, 1) * (0.08 + 0.92 * Math.max(env.night, env.rain * 0.25));
     });
   }
 }

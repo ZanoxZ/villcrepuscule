@@ -9,6 +9,9 @@ import { Input } from './core/input.js';
 import { Colliders } from './core/collision.js';
 import { CameraRig } from './core/cameraRig.js';
 import { buildSky } from './world/sky.js';
+import { Atmosphere } from './world/daycycle.js';
+import { buildRain } from './world/rain.js';
+import { env } from './world/glow.js';
 import { buildCity } from './world/city.js';
 import { buildProps } from './world/props.js';
 import { createWetGround } from './world/wetGround.js';
@@ -44,6 +47,11 @@ const sky = buildSky(scene);
 buildCity(scene, colliders, lightSources);
 const props = buildProps(scene, colliders, lightSources);
 const ground = createWetGround(scene, renderer);
+const atmosphere = new Atmosphere({ scene, dome: sky.dome, hemi: sky.hemi, ambient: sky.ambient, sun: sky.sun, renderer });
+const rain = buildRain(scene);
+const clockLabel = $('clock');
+let clock = { t: 0, at: performance.now() };
+const worldTime = () => clock.t + (performance.now() - clock.at) / 1000;
 const lightPool = new LightPool(scene, lightSources);
 const carLights = new CarLights(scene);
 const effects = new Effects(scene);
@@ -77,6 +85,7 @@ $('mode').textContent = net.online ? 'Multijoueur : connecté au serveur' : 'Mod
 // ---------- Messages du serveur ----------
 net.on('snapshot', (snapshot) => {
   replicas.push(snapshot);
+  clock = { t: snapshot.t ?? clock.t, at: performance.now() };
   me = snapshot.p.find((p) => p.id === net.id) ?? null;
 });
 net.on('respawn', ({ x, z, yaw }) => {
@@ -426,7 +435,7 @@ function step(dt) {
   effects.update(dt, sirens, elapsed);
   sound.update(sirens.length ? Math.max(0, 1 - sirens[0].position.distanceTo(focus) / 90) : 0, elapsed);
 
-  audio.update({ vehicle, driving: !!activeCar, throttle: activeCar && controls.axisForward() !== 0 ? 1 : 0, horn: !!activeCar && controls.down('KeyH') });
+  audio.update({ vehicle, driving: !!activeCar, throttle: activeCar && controls.axisForward() !== 0 ? 1 : 0, horn: !!activeCar && controls.down('KeyH'), rain: env.rain });
   if (vehicle && controls.hit('KeyN')) hud.feed(audio.nextStation());
   const station = audio.ready && vehicle && audio.radio.station >= 0 ? `RADIO · ${audio.radio.stationName()}` : '';
   if (radioLabel.textContent !== station) radioLabel.textContent = station;
@@ -435,6 +444,14 @@ function step(dt) {
   carLights.update(activeCar);
   lightPool.update(dt, focus);
   props.update(replicas.time);
+  // Heure, meteo et eclairs (calcules depuis l'horloge du serveur : identiques pour tous).
+  const strike = atmosphere.update(worldTime(), dt);
+  sky.light.copy(atmosphere.dir);
+  ground.setWetness(env.wet);
+  rain.update(performance.now() / 1000, camera, env.rain, env.night);
+  if (strike) audio.thunder(strike.delay);
+  const time = atmosphere.clock();
+  if (clockLabel.textContent !== time) clockLabel.textContent = time;
   sky.follow(focus);
 
   const near = !vehicle && !player.dead && nearestCar();

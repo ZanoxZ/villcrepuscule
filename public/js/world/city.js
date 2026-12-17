@@ -1,5 +1,6 @@
 // Immeubles, vitrines et trottoirs.
 import * as THREE from 'three';
+import { glow as glowing } from './glow.js';
 import { CELL, ROAD_HALF, SIDEWALK, CURB, BLOCKS, HALF_MAP, makeRandom } from '../config.js';
 import { facadeTextures, shopTexture, sidewalkTexture, friezeTexture } from './textures.js';
 import { Batch, tiledPlane } from './batch.js';
@@ -30,13 +31,13 @@ export function buildCity(scene, colliders, lights) {
 
   const facades = STYLES.map((style) => {
     const { map, glow } = facadeTextures(style);
-    return new THREE.MeshStandardMaterial({ map, emissiveMap: glow, emissive: 0xffffff, emissiveIntensity: 1.15, roughness: 0.85 });
+    return glowing(new THREE.MeshStandardMaterial({ map, emissiveMap: glow, emissive: 0xffffff, emissiveIntensity: 1.15, roughness: 0.85 }), 1.15, 0.12);
   });
   const shops = SHOPS.map((shop) => {
     const { map, glow } = shopTexture(shop);
     return {
       color: new THREE.Color(shop.text),
-      front: new THREE.MeshStandardMaterial({ map, emissiveMap: glow, emissive: 0xffffff, emissiveIntensity: 0.8, roughness: 0.5 }),
+      front: glowing(new THREE.MeshStandardMaterial({ map, emissiveMap: glow, emissive: 0xffffff, emissiveIntensity: 0.8, roughness: 0.5 }), 0.8, 0.3),
       awning: new THREE.MeshStandardMaterial({ color: shop.band, roughness: 0.8 }),
     };
   });

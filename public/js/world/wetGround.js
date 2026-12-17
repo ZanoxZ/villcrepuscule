@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { CELL, HALF_MAP, ROAD_HALF } from '../config.js';
 import { roadTexture } from './textures.js';
+import { env } from './glow.js';
 
 export function createWetGround(scene, renderer) {
   const target = new THREE.WebGLRenderTarget(512, 512, { type: THREE.HalfFloatType });
@@ -10,6 +11,7 @@ export function createWetGround(scene, renderer) {
     mirrorMatrix: { value: new THREE.Matrix4() },
     mirrorTexel: { value: new THREE.Vector2(1 / 512, 1 / 512) },
     mirrorStrength: { value: 1 },
+    wetness: { value: 0.6 },
   };
 
   const size = 2 * (HALF_MAP + ROAD_HALF);
@@ -28,7 +30,7 @@ export function createWetGround(scene, renderer) {
         vMirror = mirrorMatrix * vec4(vGround, 1.0);`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
-        uniform sampler2D tMirror; uniform vec2 mirrorTexel; uniform float mirrorStrength;
+        uniform sampler2D tMirror; uniform vec2 mirrorTexel; uniform float mirrorStrength; uniform float wetness;
         varying vec4 vMirror; varying vec3 vGround;
         float hash21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
         float vnoise(vec2 p) {
@@ -36,7 +38,7 @@ export function createWetGround(scene, renderer) {
           return mix(mix(hash21(i), hash21(i + vec2(1, 0)), f.x), mix(hash21(i + vec2(0, 1)), hash21(i + 1.0), f.x), f.y);
         }`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-        float puddle = smoothstep(0.52, 0.68, vnoise(vGround.xz * 0.22) * 0.7 + vnoise(vGround.xz * 0.9) * 0.3);
+        float puddle = smoothstep(0.52, 0.68, vnoise(vGround.xz * 0.22) * 0.7 + vnoise(vGround.xz * 0.9) * 0.3 + (wetness - 0.6) * 0.35) * smoothstep(0.0, 0.35, wetness);
         roughnessFactor = mix(roughnessFactor, 0.12, puddle);
         diffuseColor.rgb *= mix(1.0, 0.5, puddle);`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
@@ -49,7 +51,7 @@ export function createWetGround(scene, renderer) {
           for (int k = -3; k <= 3; k++) sum += texture2D(tMirror, base + vec2(0.0, float(k)) * mirrorTexel * spread * 1.6).rgb;
           vec3 toEye = normalize(cameraPosition - vGround);
           float fresnel = 0.25 + 0.75 * pow(1.0 - clamp(toEye.y, 0.0, 1.0), 3.0);
-          totalEmissiveRadiance += sum / 7.0 * fresnel * mix(0.38, 1.0, puddle) * mirrorStrength;
+          totalEmissiveRadiance += sum / 7.0 * fresnel * mix(0.38, 1.0, puddle) * mirrorStrength * (0.4 + 0.6 * wetness);
         }`);
   };
 
@@ -70,6 +72,7 @@ export function createWetGround(scene, renderer) {
       target.setSize(Math.floor(width / 2), Math.floor(height / 2));
       uniforms.mirrorTexel.value.set(2 / width, 2 / height);
     },
+    setWetness(v) { uniforms.wetness.value = v; },
     setEnabled(on) { uniforms.mirrorStrength.value = on ? 1 : 0; },
     render(camera, hidden) {
       if (!uniforms.mirrorStrength.value) return;
