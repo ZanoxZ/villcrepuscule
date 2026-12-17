@@ -34,5 +34,11 @@ Les deplacements de chaque joueur sont calcules par son propre client : suffisan
 - Lien temporaire depuis votre PC Windows : double-cliquez sur `en-ligne.bat`.
 - Lien permanent : poussez ce dossier sur GitHub, puis sur render.com choisissez New > Blueprint et ce depot (`render.yaml` est pret).
 
-## Sons
-Tous les sons et la musique des radios sont generes par le code (Web Audio) : aucun fichier audio, donc aucun droit d'auteur.
+## Sons et crédits
+Moteur, pneus, vent et radios sont de vrais enregistrements (dossier `public/audio`). Le klaxon, les chocs, la pluie et le tir restent synthétisés par le code. Sans les fichiers (par exemple `jouer.html` ouvert seul), le jeu retombe sur des sons synthétisés.
+
+- Musique des radios : « Syntheticity », « Thugs », « Crossroads » par Tanner Helland, licence CC BY 4.0, https://github.com/tannerhelland/free-music
+- Moteur : MarlonHJ (Freesound 242740), CC0
+- Pneus qui crissent : audible-edge (Tom Haigh), CC BY 3.0, via OpenGameArt (qubodup)
+- Vent : OpenGameArt « wind whoosh loop », CC0
+- Fichiers récupérés via https://github.com/esensar/bugged-racing

@@ -79,6 +79,13 @@ const jazz = {
   },
 };
 
+// Pistes reelles (public/audio). Voir README pour les licences.
+export const TRACKS = [
+  { name: 'Néon FM', file: 'audio/radio1.ogg', level: 0.8 },
+  { name: 'Rue 78', file: 'audio/radio2.ogg', level: 0.8 },
+  { name: 'Carrefour FM', file: 'audio/radio3.ogg', level: 0.8 },
+];
+
 export const STATIONS = [lofi, synth, jazz];
 
 export class Radio {
@@ -91,12 +98,40 @@ export class Radio {
     tone.frequency.value = 6500;
     this.out.connect(tone).connect(destination);
     this.noise = makeNoise(ctx, 1);
+    this.tracks = TRACKS.map((t, i) => this.makeTrack(t, i));
     this.station = -1;
     this.active = false;
     this.bus = null;
     this.step = 0;
     this.bar = 0;
     this.nextTime = 0;
+  }
+
+  // Piste enregistree : lue en flux (pas de decodage complet en memoire). Si le fichier
+  // est introuvable (jouer.html ouvert hors serveur), la station synthetique prend le relais.
+  makeTrack(info) {
+    try {
+      const el = new Audio();
+      el.src = info.file;
+      el.loop = true;
+      el.preload = 'auto';
+      const track = { el, ok: true, info };
+      el.addEventListener('error', () => { track.ok = false; });
+      const gain = this.ctx.createGain();
+      gain.gain.value = info.level;
+      this.ctx.createMediaElementSource(el).connect(gain).connect(this.out);
+      return track;
+    } catch { return { ok: false, info }; }
+  }
+
+  track() { const t = this.tracks[this.station]; return t && t.ok ? t : null; }
+
+  syncTracks() {
+    this.tracks.forEach((t, i) => {
+      if (!t.el) return;
+      if (i === this.station && this.active && t.ok) t.el.play().catch(() => {});
+      else if (!t.el.paused) t.el.pause();
+    });
   }
 
   startTimer() {
@@ -115,6 +150,7 @@ export class Radio {
       this.bus.gain.value = STATIONS[index].level;      // volumes egalises entre stations
       this.bus.connect(this.out);
     }
+    this.syncTracks();
   }
 
   cutBus() {
@@ -125,11 +161,11 @@ export class Radio {
     this.bus = null;
   }
 
-  stationName() { return STATIONS[this.station]?.name ?? ''; }
+  stationName() { return this.track()?.info.name ?? STATIONS[this.station]?.name ?? ''; }
 
   next() {
     this.tune(this.station >= STATIONS.length - 1 ? -1 : this.station + 1);
-    return this.station >= 0 ? STATIONS[this.station].name : null;
+    return this.station >= 0 ? this.stationName() : null;
   }
 
   setActive(on) {
@@ -137,10 +173,11 @@ export class Radio {
     this.active = on;
     this.out.gain.setTargetAtTime(on ? 0.9 : 0, this.ctx.currentTime, 0.12);
     if (on) this.nextTime = this.ctx.currentTime + 0.08;
+    this.syncTracks();
   }
 
   pump(now = this.ctx.currentTime, ahead = 0.25) {
-    if (!this.active || this.station < 0 || !this.bus) return;
+    if (!this.active || this.station < 0 || !this.bus || this.track()) return;
     const station = STATIONS[this.station];
     if (this.nextTime < now - 0.1) this.nextTime = now + 0.05;
     while (this.nextTime < now + ahead) {
@@ -283,9 +320,31 @@ export class GameAudio {
       osc.start();
     }
 
+    this.samples = {};
+    this.loadSample('moteur', 'audio/moteur.ogg');
+    this.loadSample('pneus', 'audio/pneus.ogg');
+    this.loadSample('vent', 'audio/vent.ogg');
+
     this.radio = new Radio(ctx, ctx.destination);
     this.radio.tune(0);
     this.radio.startTimer();
+  }
+
+  // Charge un enregistrement en boucle ; sans fichier, les sons synthetises restent en place.
+  async loadSample(name, url) {
+    try {
+      const res = await fetch(url);
+      if (!res.ok) return;
+      const buffer = await this.ctx.decodeAudioData(await res.arrayBuffer());
+      const source = this.ctx.createBufferSource();
+      source.buffer = buffer;
+      source.loop = true;
+      const gain = this.ctx.createGain();
+      gain.gain.value = 0;
+      source.connect(gain).connect(this.ctx.destination);
+      source.start();
+      this.samples[name] = { source, gain };
+    } catch { /* repli sur la synthese */ }
   }
 
   // Touche N : station suivante, puis radio eteinte.
@@ -321,13 +380,25 @@ export class GameAudio {
     const gear = Math.min(4, Math.floor(speed / 9));
     const ratio = clamp((speed - gear * 9) / 9, 0, 1);
     const f = 46 + ratio * 58 + gear * 7 + throttle * 6;
+    const real = this.samples.moteur;
+    if (real) {
+      // Vrai moteur : la hauteur suit le rapport engage, le volume suit l'acceleration.
+      const rate = 0.75 + ratio * 0.85 + gear * 0.12 + throttle * 0.1;
+      real.source.playbackRate.setTargetAtTime(rate, now, 0.06);
+      real.gain.gain.setTargetAtTime(running ? Math.min(0.6, 0.2 + 0.25 * throttle + 0.004 * speed) : 0, now, 0.1);
+    }
     for (const { osc, mult } of this.engine) osc.frequency.setTargetAtTime(f * mult, now, 0.06);
     this.engineFilter.frequency.setTargetAtTime(320 + throttle * 650 + speed * 14, now, 0.08);
-    this.engineGain.gain.setTargetAtTime(running ? Math.min(0.16, 0.05 + 0.07 * throttle + 0.0015 * speed) : 0, now, 0.1);
+    this.engineGain.gain.setTargetAtTime(running && !real ? Math.min(0.16, 0.05 + 0.07 * throttle + 0.0015 * speed) : 0, now, 0.1);
 
     const slide = vehicle && speed > 4 ? clamp((Math.abs(vehicle.lateral ?? 0) - 2.5) / 6, 0, 1) : 0;
     const hardBrake = vehicle?.braking && speed > 14 ? 0.4 : 0;
-    this.screechGain.gain.setTargetAtTime(clamp(slide + hardBrake, 0, 1) * 0.12, now, 0.05);
+    const skid = clamp(slide + hardBrake, 0, 1);
+    const tires = this.samples.pneus;
+    this.screechGain.gain.setTargetAtTime(tires ? 0 : skid * 0.12, now, 0.05);
+    if (tires) tires.gain.gain.setTargetAtTime(skid * 0.5, now, 0.05);
+    const wind = this.samples.vent;
+    if (wind) wind.gain.gain.setTargetAtTime(vehicle ? clamp(speed / 30, 0, 1) * 0.5 : 0.08, now, 0.3);
     this.hornGain.gain.setTargetAtTime(horn && driving ? 0.09 : 0, now, 0.02);
     this.rainGain.gain.setTargetAtTime(vehicle ? 0.018 : 0.035, now, 0.3);
     this.radio.setActive(!!vehicle);
