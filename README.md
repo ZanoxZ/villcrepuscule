@@ -46,3 +46,8 @@ Moteur, pneus, vent et radios sont de vrais enregistrements (dossier `public/aud
 
 ## Jour, nuit et météo
 Une journée de jeu dure 12 minutes réelles (24 h de jeu, on démarre à 18 h 30). L'heure, la pluie et les éclairs sont calculés à partir de l'horloge du serveur : tous les joueurs voient la même chose. La pluie et le tonnerre sont synthétisés ou issus des fichiers de `public/audio`. L'heure s'affiche en haut à gauche.
+
+## Police à pied et barrages
+- 3 étoiles : des policiers à pied convergent vers le suspect (3 par étoile au-dessus de 2), tirent et peuvent t'arrêter au contact si tu restes immobile.
+- 4 étoiles : un barrage de 3 voitures coupe la rue devant toi (2 barrages à 5 étoiles), avec des agents postés derrière. Les voitures sont immobiles, mais on peut les détruire à l'arme ou les faire exploser.
+- Les policiers se tuent à l'arme, en les écrasant ou avec une explosion, et se dispersent quand la recherche s'arrête. Ils apparaissent en bleu et rouge sur la mini-carte.

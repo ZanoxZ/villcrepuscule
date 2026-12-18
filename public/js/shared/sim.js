@@ -28,6 +28,7 @@ export class World {
     this.players = new Map();
     this.cars = new Map();
     this.peds = new Map();
+    this.cops = new Map();
     this.events = [];
     this.colliders = new Colliders();
     addBuildingColliders(this.colliders);
@@ -177,7 +178,7 @@ export class World {
   onRam(p, { car: id, vx, vz }) {
     const car = this.cars.get(id);
     const mine = this.cars.get(p.carId);
-    if (!car || !mine || mine.driver !== p.id || car.driver || car.kind === 'parked' || dist(car, mine) > 9) return;
+    if (!car || !mine || mine.driver !== p.id || car.driver || car.kind === 'parked' || car.block || dist(car, mine) > 9) return;
     car.kx = clamp(num(vx), -20, 20);
     car.kz = clamp(num(vz), -20, 20);
     car.stun = 1.2;
@@ -226,6 +227,7 @@ export class World {
     for (const ped of this.peds.values()) {
       if (!ped.dead && dist(ped, car) < radius) { this.killPed(ped); if (culprit) this.addHeat(culprit, 0.3); }
     }
+    for (const cop of this.cops.values()) if (!cop.dead && dist(cop, car) < radius) this.killCop(cop, culprit);
     for (const other of this.cars.values()) {
       if (other === car || other.exploded) continue;
       const d = dist(other, car);
@@ -301,9 +303,13 @@ export class World {
     const minT = Math.max(0, (p.x - o.x) * d.x + (p.z - o.z) * d.z);
     const hit = this.raycast(o, d, minT, 90, p);
     const to = [o.x + d.x * hit.t, o.y + d.y * hit.t, o.z + d.z * hit.t];
-    this.emit('shot', { by: p.id, from: [p.x, p.y + 1.35, p.z], to, hit: hit.kind });
+    this.emit('shot', { by: p.id, from: [p.x, p.y + 1.35, p.z], to, hit: hit.kind === 'cop' ? 'ped' : hit.kind });
 
-    if (hit.kind === 'ped') {
+    if (hit.kind === 'cop') {
+      this.addHeat(p, 0.5);
+      hit.target.health -= weapon.damage;
+      if (hit.target.health <= 0) this.killCop(hit.target, p);
+    } else if (hit.kind === 'ped') {
       hit.target.health -= weapon.damage;
       this.addHeat(p, 0.4);
       if (hit.target.health <= 0) { this.killPed(hit.target); this.addHeat(p, 0.8); }
@@ -356,6 +362,7 @@ export class World {
       if (t0 < t1) consider(t0, 'world', null);
     }
     for (const ped of this.peds.values()) if (!ped.dead) consider(cylinder(ped.x, ped.z, 0.42, 0, 2), 'ped', ped);
+    for (const cop of this.cops.values()) if (!cop.dead) consider(cylinder(cop.x, cop.z, 0.42, 0, 1.95), 'cop', cop);
     for (const q of this.players.values()) if (q !== shooter && !q.dead && !q.carId) consider(cylinder(q.x, q.z, 0.42, q.y, q.y + 1.85), 'player', q);
     for (const car of this.cars.values()) if (car.id !== shooter.carId) for (const c of circlesOf(car)) consider(cylinder(c.x, c.z, c.r, 0.2, 1.6), 'car', car);
     return best;
@@ -553,7 +560,7 @@ export class World {
   managePolice() {
     let stars = 0;
     for (const p of this.players.values()) stars = Math.max(stars, p.stars);
-    const police = [...this.cars.values()].filter((c) => c.kind === 'police' && !c.driver && !c.passengers.length);
+    const police = [...this.cars.values()].filter((c) => c.kind === 'police' && !c.driver && !c.passengers.length && !c.block);
     const wanted = stars ? Math.min(6, stars + 1) : 0;
     const suspect = [...this.players.values()].find((p) => p.stars === stars && stars);
     if (police.length < wanted && this.time > (this.nextPolice ?? 0)) {
@@ -568,6 +575,159 @@ export class World {
       car.idle = stars ? 0 : (car.idle ?? 0) + this.lastDt;
       if ((!stars && (car.idle > 8 || this.farFromPlayers(car.x, car.z, 30))) || car.health <= 0 && this.farFromPlayers(car.x, car.z, 50)) this.cars.delete(car.id);
     }
+  }
+
+  // ---------- Policiers a pied et barrages ----------
+  // A partir de 3 etoiles, des policiers a pied convergent sur le suspect ; a 4 etoiles, la police
+  // barre la rue devant lui avec des voitures et des agents postes derriere.
+  spawnCop(suspect, post = null) {
+    for (let attempt = 0; attempt < 24; attempt++) {
+      const angle = Math.random() * Math.PI * 2;
+      const radius = post ? 0 : random(36, 60);
+      const x = clamp((post ? post.x : suspect.x) + Math.sin(angle) * radius + (post ? random(-3, 3) : 0), -HALF_MAP, HALF_MAP);
+      const z = clamp((post ? post.z : suspect.z) + Math.cos(angle) * radius + (post ? random(-3, 3) : 0), -HALF_MAP, HALF_MAP);
+      if (this.colliders.resolve(x, z, 0.6) || !this.farFromPlayers(x, z, post ? 18 : 28)) continue;
+      const cop = { id: this.nextId++, x, z, yaw: 0, speed: 0, health: 60, dead: false, deadAt: 0, cooldown: random(0.8, 1.6), post, aim: false, idle: 0 };
+      this.cops.set(cop.id, cop);
+      return cop;
+    }
+    return null;
+  }
+
+  killCop(cop, by = null) {
+    if (cop.dead) return;
+    cop.dead = true;
+    cop.deadAt = this.time;
+    cop.speed = 0;
+    cop.aim = false;
+    if (by) this.addHeat(by, 0.8);
+  }
+
+  manageCops(dt) {
+    let stars = 0;
+    let suspect = null;
+    for (const p of this.players.values()) if (!p.dead && p.stars > stars) { stars = p.stars; suspect = p; }
+    const alive = [...this.cops.values()].filter((c) => !c.dead && !c.post);
+    const wanted = stars >= 3 ? (stars - 2) * 3 : 0;
+    if (suspect && alive.length < wanted && this.time > (this.nextCop ?? 0)) {
+      this.spawnCop(suspect);
+      this.nextCop = this.time + 1.2;
+    }
+    this.manageBlockades(stars, suspect);
+
+    for (const cop of this.cops.values()) {
+      if (cop.dead) {
+        if (this.time - cop.deadAt > 8) this.cops.delete(cop.id);
+        continue;
+      }
+      let target = null;
+      for (const p of this.players.values()) if (!p.dead && p.stars >= 3 && (!target || dist(cop, p) < dist(cop, target))) target = p;
+      // Plus de recherche : les agents se dispersent peu a peu.
+      if (!target) {
+        cop.idle += dt;
+        cop.aim = false;
+        cop.speed = 0;
+        if (cop.idle > 6 || this.farFromPlayers(cop.x, cop.z, 120)) this.cops.delete(cop.id);
+        continue;
+      }
+      cop.idle = 0;
+      const d = dist(cop, target);
+      const sight = d < 40 && this.colliders.rayFraction({ x: cop.x, z: cop.z }, target) >= 1;
+      const want = Math.atan2(target.x - cop.x, target.z - cop.z);
+      cop.yaw = want;
+      const stop = cop.post ? 99 : target.carId ? 9 : 5;
+      let moving = false;
+      if (d > stop && !(cop.post && dist(cop, cop.post) > 6)) {
+        // Cherche la premiere direction degagee la plus proche du cap voulu.
+        for (const turn of [0, 0.5, -0.5, 1.0, -1.0, 1.6, -1.6, 2.3]) {
+          const a = want + turn;
+          const next = { x: cop.x + Math.sin(a) * 2.2, z: cop.z + Math.cos(a) * 2.2 };
+          if (this.colliders.rayFraction({ x: cop.x, z: cop.z }, next) < 1) continue;
+          const speed = cop.post ? 0 : 5 + stars * 0.35;
+          cop.x += Math.sin(a) * speed * dt;
+          cop.z += Math.cos(a) * speed * dt;
+          cop.yaw = a;
+          cop.speed = speed;
+          moving = speed > 0;
+          break;
+        }
+      } else if (cop.post && dist(cop, cop.post) > 6) {
+        // Un agent de barrage qui s'est eloigne revient a son poste.
+        const back = Math.atan2(cop.post.x - cop.x, cop.post.z - cop.z);
+        cop.x += Math.sin(back) * 3 * dt;
+        cop.z += Math.cos(back) * 3 * dt;
+        moving = true;
+        cop.speed = 3;
+      }
+      if (!moving) cop.speed = 0;
+      for (const other of this.cops.values()) {
+        if (other === cop || other.dead) continue;
+        const gap = dist(cop, other);
+        if (gap < 0.9 && gap > 0.001) { cop.x += ((cop.x - other.x) / gap) * 2 * dt; cop.z += ((cop.z - other.z) / gap) * 2 * dt; }
+      }
+      const push = this.colliders.resolve(cop.x, cop.z, 0.4);
+      if (push) { cop.x += push.x; cop.z += push.z; }
+      cop.x = clamp(cop.x, -HALF_MAP, HALF_MAP);
+      cop.z = clamp(cop.z, -HALF_MAP, HALF_MAP);
+
+      // Tir : l'agent s'arrete pour viser.
+      cop.aim = sight && d < 30;
+      cop.cooldown -= dt;
+      if (cop.aim && cop.cooldown <= 0) {
+        cop.cooldown = random(1.0, 1.9) - target.stars * 0.1;
+        const hit = Math.random() < clamp(0.5 - d / 70, 0.12, 0.5);
+        const miss = () => (hit ? 0 : random(-2.2, 2.2));
+        this.emit('shot', { by: null, from: [cop.x, 1.4, cop.z], to: [target.x + miss(), 1.1, target.z + miss()], hit: hit ? (target.carId ? 'car' : 'player') : 'world' });
+        if (hit) {
+          const own = this.cars.get(target.carId);
+          if (own) this.damageCar(own, 3);
+          this.damagePlayer(target, target.carId ? 2.5 : 7);
+        }
+      }
+    }
+  }
+
+  manageBlockades(stars, suspect) {
+    const blocks = [...this.cars.values()].filter((c) => c.block);
+    if (stars < 4) {
+      for (const car of blocks) {
+        car.idle = (car.idle ?? 0) + this.lastDt;
+        if (car.idle > 10) this.cars.delete(car.id);
+      }
+      return;
+    }
+    for (const car of blocks) car.idle = 0;
+    const groups = new Set(blocks.map((c) => c.block));
+    const wanted = stars >= 5 ? 2 : 1;
+    if (!suspect || groups.size >= wanted || this.time < (this.nextBlock ?? 0)) return;
+    this.nextBlock = this.time + 10;
+
+    // Rue devant le suspect : on vise le milieu d'un troncon a 70-130 m dans sa direction.
+    const car = this.cars.get(suspect.carId);
+    const heading = car ? car.yaw : suspect.yaw;
+    const alongX = Math.abs(Math.sin(heading)) > Math.abs(Math.cos(heading));
+    const sign = (alongX ? Math.sin(heading) : Math.cos(heading)) >= 0 ? 1 : -1;
+    const along = alongX ? suspect.x : suspect.z;
+    const mids = LINES.slice(0, -1).map((l) => l + CELL / 2).filter((m) => (m - along) * sign > 70 && (m - along) * sign < 140);
+    if (!mids.length) return;
+    const mid = pick(mids);
+    const line = nearestLine(alongX ? suspect.z : suspect.x);
+    const at = alongX ? { x: mid, z: line } : { x: line, z: mid };
+    if (groups.size && [...blocks].some((c) => dist(c, at) < 40)) return;
+    const group = this.nextId++;
+    // Les voitures sont posees en travers de la rue (longueur perpendiculaire a la route).
+    for (const offset of [-5.2, 0, 5.2]) {
+      const x = at.x + (alongX ? 0 : offset);
+      const z = at.z + (alongX ? offset : 0);
+      for (const other of [...this.cars.values()]) {
+        if (other.driver || other.passengers.length || other.block || other.kind === 'parked' || dist(other, { x, z }) > 7) continue;
+        this.cars.delete(other.id);
+      }
+      const barrier = this.addCar('police', x, z, alongX ? 0 : Math.PI / 2, 0x10131f);
+      barrier.block = group;
+      barrier.siren = true;
+    }
+    for (let i = 0; i < 3; i++) this.spawnCop(suspect, { x: at.x + (alongX ? -sign * 6 : random(-5, 5)), z: at.z + (alongX ? random(-5, 5) : -sign * 6) });
   }
 
   // ---------- Pietons ----------
@@ -652,6 +812,11 @@ export class World {
       const driver = this.players.get(car.driver);
       const circles = circlesOf(car);
       const touches = (o) => circles.some((c) => Math.hypot(c.x - o.x, c.z - o.z) < c.r + 0.35);
+      for (const cop of this.cops.values()) {
+        if (cop.dead || !touches(cop)) continue;
+        this.killCop(cop, driver);
+        this.emit('bump', { x: cop.x, z: cop.z });
+      }
       for (const ped of this.peds.values()) {
         if (ped.dead || !touches(ped)) continue;
         this.killPed(ped);
@@ -691,7 +856,7 @@ export class World {
           car.speed = 0;
           if (!car.wanted && this.farFromPlayers(car.x, car.z, 60)) this.cars.delete(car.id);
         }
-      } else if (car.kind === 'police' && !car.passengers.length) this.updatePolice(car, dt);
+      } else if (car.kind === 'police' && !car.passengers.length && !car.block) this.updatePolice(car, dt);
     }
     // Les passagers suivent leur vehicule.
     for (const p of this.players.values()) {
@@ -706,6 +871,7 @@ export class World {
       for (const car of this.cars.values()) if (car.kind === 'traffic' && !car.driver && !car.wanted && this.farFromPlayers(car.x, car.z, 160)) this.cars.delete(car.id);
     }
     for (const ped of this.peds.values()) this.updatePed(ped, dt);
+    this.manageCops(dt);
     this.managePolice();
     if ([...this.cars.values()].filter((c) => c.kind === 'traffic').length < TRAFFIC_COUNT) this.spawnTraffic();
 
@@ -725,6 +891,12 @@ export class World {
         if (d < 7 && !p.carId && p.speed < 0.5 && !p.aim && this.time - p.lastShot > 3) arresting = true;
       }
       // Arrestation : immobile a pied a cote d'une patrouille.
+      for (const cop of this.cops.values()) {
+        if (cop.dead) continue;
+        const d = dist(cop, p);
+        if (d < 45 && this.colliders.rayFraction({ x: cop.x, z: cop.z }, p) >= 1) seen = true;
+        if (d < 3 && !p.carId && p.speed < 0.5 && !p.aim && this.time - p.lastShot > 2) arresting = true;
+      }
       p.arrest = arresting && p.stars > 0 ? p.arrest + dt : 0;
       if (p.arrest > 3) {
         p.dead = true; p.respawnAt = this.time + 4; p.heat = 0; p.stars = 0; p.speed = 0;
@@ -745,6 +917,7 @@ export class World {
       race: this.activities.snapshot(),
       p: [...this.players.values()].map((p) => ({ id: p.id, name: p.name, x: r(p.x), y: r(p.y), z: r(p.z), yaw: r(p.yaw), speed: r(p.speed), air: p.air, aim: p.aim, pitch: r(p.pitch), weapon: p.weapon, car: p.carId, hp: Math.round(p.health), dead: p.dead, jacket: p.jacket, stars: p.stars, kills: p.kills, deaths: p.deaths ?? 0, money: p.money, owned: p.owned, armor: Math.round(p.armor), job: p.job && { type: p.job.type, car: p.job.car, x: r(p.job.x), z: r(p.job.z), left: Math.ceil(p.job.until - this.time), reward: p.job.reward } })),
       c: [...this.cars.values()].map((c) => ({ id: c.id, kind: c.kind, x: r(c.x), z: r(c.z), yaw: r(c.yaw), speed: r(c.speed), steer: r(c.steer), braking: c.braking, color: c.color, driver: c.driver, hp: Math.round(c.health), siren: c.siren, fire: c.burning ? 1 : 0, wreck: c.exploded ? 1 : 0 })),
+      o: [...this.cops.values()].map((o) => ({ id: o.id, x: r(o.x), z: r(o.z), yaw: r(o.yaw), speed: r(o.speed), dead: o.dead, aim: o.aim })),
       n: [...this.peds.values()].map((n) => ({ id: n.id, x: r(n.x), z: r(n.z), yaw: r(n.yaw), speed: r(n.speed), dead: n.dead, look: n.look })),
     };
   }

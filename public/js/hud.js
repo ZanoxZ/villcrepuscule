@@ -67,7 +67,7 @@ export class Hud {
   hitMarker() { this.hitTime = 0.15; }
   banner(text) { this.el.banner.hidden = !text; this.el.banner.textContent = text ?? ''; }
 
-  update(dt, { position, yaw, cars, players, activeCar, prompt, me, weaponText, aiming, time, markers = [], goal = null }) {
+  update(dt, { position, yaw, cars, players, activeCar, prompt, me, weaponText, aiming, time, markers = [], goal = null, cops = [] }) {
     const g = this.ctx;
     g.clearRect(0, 0, 200, 200);
     g.save();
@@ -108,6 +108,7 @@ export class Hud {
       const police = car.police && car.siren;
       dot(car.position.x, car.position.z, police ? (Math.floor(time * 4) % 2 ? '#ff3046' : '#3a6bff') : '#8f8ca8', police ? 2.6 : 1.4);
     }
+    for (const o of cops) if (!o.dead) dot(o.x, o.z, Math.floor(time * 4) % 2 ? '#ff3046' : '#4a7bff', 1.9);
     for (const p of players) dot(p.x, p.z, '#ffe45e', 2.6);
     g.restore();
 

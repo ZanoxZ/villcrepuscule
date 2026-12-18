@@ -182,7 +182,7 @@ export class Sound {
   }
 
   shot(volume) {
-    if (!this.ctx || volume <= 0.01) return;
+    if (!this.ctx || !(volume > 0.01)) return;
     if (this.shotBuffer) {
       const real = this.ctx.createBufferSource();
       real.buffer = this.shotBuffer;

@@ -18,13 +18,14 @@ export class Replicas {
     this.latest = null;
     this.cars = new Map();
     this.peds = new Map();
+    this.cops = new Map();
     this.players = new Map();
   }
 
   push(snapshot) {
     const index = (list) => new Map(list.map((e) => [e.id, e]));
     this.latest = snapshot;
-    this.buffer.push({ t: snapshot.t, p: index(snapshot.p), c: index(snapshot.c), n: index(snapshot.n) });
+    this.buffer.push({ t: snapshot.t, p: index(snapshot.p), c: index(snapshot.c), n: index(snapshot.n), o: index(snapshot.o ?? []) });
     if (this.buffer.length > 30) this.buffer.shift();
     // Horloge de rendu recalee en douceur sur celle du serveur.
     if (Math.abs(this.time - (snapshot.t - DELAY)) > 0.5) this.time = snapshot.t - DELAY;
@@ -103,6 +104,25 @@ export class Replicas {
       ped.sync();
     });
 
+    this.each('o', (id, s) => {
+      let cop = this.cops.get(id);
+      if (!cop) {
+        cop = new Character(this.scene, this.colliders, { look: 8 });
+        cop.equip('pistol');
+        this.cops.set(id, cop);
+      }
+      cop.root.visible = near(s, 110);
+      cop.dead = s.dead;
+      if (!cop.root.visible) return;
+      cop.setShadow(near(s, 30));
+      cop.position.set(s.x, groundHeight(s.x, s.z), s.z);
+      cop.yaw = s.yaw;
+      cop.speed = s.speed;
+      cop.aiming = s.aim;
+      cop.animate(dt);
+      cop.sync();
+    });
+
     this.each('p', (id, s) => {
       if (id === myId) return;
       let other = this.players.get(id);
@@ -130,6 +150,7 @@ export class Replicas {
 
     this.prune(this.cars, 'c');
     this.prune(this.peds, 'n');
+    this.prune(this.cops, 'o');
     this.prune(this.players, 'p');
   }
 }

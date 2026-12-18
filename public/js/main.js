@@ -464,7 +464,7 @@ function step(dt) {
   const others = (replicas.latest?.p ?? []).filter((p) => p.id !== net.id);
   const weaponText = !weapon ? 'Mains nues' : `${WEAPONS[weapon].name}  ${reloading ? 'rechargement…' : `${ammo[weapon]} / ${WEAPONS[weapon].clip}`}`;
   hud.scores(input.active && !input.typing && input.down('Tab'), replicas.latest?.p ?? [], net.id, dt);
-  hud.update(dt, { position: focus, yaw: rig.yaw - Math.PI, cars: replicas.cars.values(), players: others, activeCar, prompt: input.active ? prompt : '', me, weaponText, aiming: aiming || (!!ride && armed), time: elapsed, markers: MARKERS, goal });
+  hud.update(dt, { position: focus, yaw: rig.yaw - Math.PI, cars: replicas.cars.values(), players: others, activeCar, prompt: input.active ? prompt : '', me, weaponText, aiming: aiming || (!!ride && armed), time: elapsed, markers: MARKERS, goal, cops: replicas.latest?.o ?? [] });
 }
 
 function draw() {
